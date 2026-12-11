@@ -84,7 +84,8 @@ def init_db():
         tf_score_2 NUMERIC(4, 2) DEFAULT 0.25,
         tf_score_3 NUMERIC(4, 2) DEFAULT 0.50,
         tf_score_4 NUMERIC(4, 2) DEFAULT 1.00,
-        sa_score_per_q NUMERIC(4, 2) DEFAULT 0.50
+        sa_score_per_q NUMERIC(4, 2) DEFAULT 0.50,
+        question_titles TEXT DEFAULT '{}'
     );
     CREATE TABLE IF NOT EXISTS submissions (
         id SERIAL PRIMARY KEY,
@@ -113,7 +114,8 @@ def init_db():
         tf_score_2 NUMERIC(4, 2) DEFAULT 0.25,
         tf_score_3 NUMERIC(4, 2) DEFAULT 0.50,
         tf_score_4 NUMERIC(4, 2) DEFAULT 1.00,
-        sa_score_per_q NUMERIC(4, 2) DEFAULT 0.50
+        sa_score_per_q NUMERIC(4, 2) DEFAULT 0.50,
+        question_titles TEXT DEFAULT '{}'
     );
     CREATE TABLE IF NOT EXISTS exam_submissions (
         id SERIAL PRIMARY KEY,
@@ -142,6 +144,7 @@ def init_db():
     
     cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS visit_count INTEGER DEFAULT 1;")
     cursor.execute("ALTER TABLE assignments ADD COLUMN IF NOT EXISTS pdf_url TEXT DEFAULT '';")
+    cursor.execute("ALTER TABLE assignments ADD COLUMN IF NOT EXISTS question_titles TEXT DEFAULT '{}';")
     cursor.execute("ALTER TABLE submissions ADD COLUMN IF NOT EXISTS raw_score NUMERIC(5, 2) DEFAULT 0;")
     cursor.execute("ALTER TABLE submissions ADD COLUMN IF NOT EXISTS max_score NUMERIC(5, 2) DEFAULT 0;")
     
@@ -153,6 +156,7 @@ def init_db():
     cursor.execute("ALTER TABLE exams ADD COLUMN IF NOT EXISTS tf_count INTEGER DEFAULT 0;")
     cursor.execute("ALTER TABLE exams ADD COLUMN IF NOT EXISTS sa_count INTEGER DEFAULT 0;")
     cursor.execute("ALTER TABLE exams ADD COLUMN IF NOT EXISTS answer_key TEXT DEFAULT '{}';")
+    cursor.execute("ALTER TABLE exams ADD COLUMN IF NOT EXISTS question_titles TEXT DEFAULT '{}';")
     cursor.execute("ALTER TABLE exams ADD COLUMN IF NOT EXISTS mc_score_per_q NUMERIC(4, 2) DEFAULT 0.25;")
     cursor.execute("ALTER TABLE exams ADD COLUMN IF NOT EXISTS tf_score_1 NUMERIC(4, 2) DEFAULT 0.10;")
     cursor.execute("ALTER TABLE exams ADD COLUMN IF NOT EXISTS tf_score_2 NUMERIC(4, 2) DEFAULT 0.25;")
@@ -232,6 +236,37 @@ def sanitize_and_clean_answer_key(answer_key_raw: str, mc_count: int, tf_count: 
         clean_sa[str(i)] = sa_key.get(str(i), "")
 
     return json.dumps({"mc": clean_mc, "tf": clean_tf, "sa": clean_sa})
+
+def sanitize_question_titles(titles_raw: str, mc_count: int, tf_count: int, sa_count: int) -> str:
+    try:
+        titles = json.loads(titles_raw or "{}")
+    except Exception:
+        titles = {}
+
+    clean_mc = {}
+    mc_t = titles.get("mc", {}) if isinstance(titles.get("mc"), dict) else {}
+    for i in range(1, mc_count + 1):
+        val = str(mc_t.get(str(i), "")).strip()
+        if val:
+            clean_mc[str(i)] = val
+
+    clean_tf = {}
+    tf_t = titles.get("tf", {}) if isinstance(titles.get("tf"), dict) else {}
+    for i in range(1, tf_count + 1):
+        for sub in ['a', 'b', 'c', 'd']:
+            sub_q = f"{i}{sub}"
+            val = str(tf_t.get(sub_q, "")).strip()
+            if val:
+                clean_tf[sub_q] = val
+
+    clean_sa = {}
+    sa_t = titles.get("sa", {}) if isinstance(titles.get("sa"), dict) else {}
+    for i in range(1, sa_count + 1):
+        val = str(sa_t.get(str(i), "")).strip()
+        if val:
+            clean_sa[str(i)] = val
+
+    return json.dumps({"mc": clean_mc, "tf": clean_tf, "sa": clean_sa}, ensure_ascii=False)
 
 def calculate_submission_score_details(
     answer_key_raw: str,
@@ -325,7 +360,8 @@ def build_detailed_breakdown(
     tf_score_2: float = 0.25,
     tf_score_3: float = 0.50,
     tf_score_4: float = 1.00,
-    sa_score_per_q: float = 0.50
+    sa_score_per_q: float = 0.50,
+    question_titles_raw: str = "{}"
 ) -> Dict[str, Any]:
     try:
         key = json.loads(answer_key_raw or "{}")
@@ -335,6 +371,14 @@ def build_detailed_breakdown(
         ans = json.loads(student_answers_raw or "{}")
     except Exception:
         ans = {}
+    try:
+        q_titles = json.loads(question_titles_raw or "{}")
+    except Exception:
+        q_titles = {}
+
+    mc_titles = q_titles.get("mc", {}) if isinstance(q_titles.get("mc"), dict) else {}
+    tf_titles = q_titles.get("tf", {}) if isinstance(q_titles.get("tf"), dict) else {}
+    sa_titles = q_titles.get("sa", {}) if isinstance(q_titles.get("sa"), dict) else {}
 
     mc_detail = []
     mc_key = key.get("mc", {})
@@ -344,8 +388,9 @@ def build_detailed_breakdown(
         c_ans = mc_key.get(q_str, "")
         s_ans = mc_ans.get(q_str, "")
         is_corr = bool(c_ans and str(s_ans).strip().upper() == str(c_ans).strip().upper())
+        q_label = str(mc_titles.get(q_str, "")).strip() or f"Câu {i}"
         mc_detail.append({
-            "question": f"Câu {i}",
+            "question": q_label,
             "student_answer": s_ans,
             "correct_answer": c_ans,
             "is_correct": is_corr,
@@ -369,7 +414,7 @@ def build_detailed_breakdown(
             if is_corr:
                 correct_in_this_q += 1
             sub_list.append({
-                "sub_question": f"Ý {sub}",
+                "sub_question": str(tf_titles.get(sub_q, "")).strip() or f"Ý {sub}",
                 "student_answer": s_ans,
                 "correct_answer": c_ans,
                 "is_correct": is_corr
@@ -401,8 +446,9 @@ def build_detailed_breakdown(
         k_str = str(c_ans).strip().lower().replace(",", ".")
         s_str = str(s_ans).strip().lower().replace(",", ".")
         is_corr = bool(c_ans and k_str == s_str and k_str != "")
+        q_label = str(sa_titles.get(q_str, "")).strip() or f"Câu {i}"
         sa_detail.append({
-            "question": f"Câu {i}",
+            "question": q_label,
             "student_answer": s_ans,
             "correct_answer": c_ans,
             "is_correct": is_corr,
@@ -512,6 +558,13 @@ def compute_item_statistics(item: dict, submissions: list) -> dict:
     sa_count = int(item.get("sa_count") or 0)
 
     questions_stat = []
+    try:
+        q_titles = json.loads(item.get("question_titles") or "{}")
+    except Exception:
+        q_titles = {}
+    mc_titles = q_titles.get("mc", {}) if isinstance(q_titles.get("mc"), dict) else {}
+    tf_titles = q_titles.get("tf", {}) if isinstance(q_titles.get("tf"), dict) else {}
+    sa_titles = q_titles.get("sa", {}) if isinstance(q_titles.get("sa"), dict) else {}
 
     # 1. Trắc nghiệm (Câu 1 .. N)
     for i in range(1, mc_count + 1):
@@ -523,17 +576,18 @@ def compute_item_statistics(item: dict, submissions: list) -> dict:
             if c_ans and s_ans == c_ans:
                 corr_cnt += 1
         pct = round(corr_cnt / total_submissions * 100, 1)
+        q_label = str(mc_titles.get(q_str, "")).strip() or f"Câu {i}"
         questions_stat.append({
             "id": f"mc_{i}",
             "section": "Trắc nghiệm",
-            "question_label": f"Phần trắc nghiệm (Câu {i})",
+            "question_label": f"Phần trắc nghiệm ({q_label})",
             "correct_count": corr_cnt,
             "total_count": total_submissions,
             "percentage": pct,
             "correct_answer": c_ans
         })
 
-    # 2. Đúng / Sai (Câu i ý a, b, c, d) - hiển thị giống hệt Ảnh 1: "Phần Đúng/Sai (Câu 14b)"
+    # 2. Đúng / Sai (Câu i ý a, b, c, d)
     for i in range(1, tf_count + 1):
         for sub in ['a', 'b', 'c', 'd']:
             sub_q = f"{i}{sub}"
@@ -544,10 +598,11 @@ def compute_item_statistics(item: dict, submissions: list) -> dict:
                 if c_ans and s_ans == c_ans:
                     corr_cnt += 1
             pct = round(corr_cnt / total_submissions * 100, 1)
+            q_label = str(tf_titles.get(sub_q, "")).strip() or f"Câu {i}{sub}"
             questions_stat.append({
                 "id": f"tf_{sub_q}",
                 "section": "Đúng/Sai",
-                "question_label": f"Phần Đúng/Sai (Câu {i}{sub})",
+                "question_label": f"Phần Đúng/Sai ({q_label})",
                 "correct_count": corr_cnt,
                 "total_count": total_submissions,
                 "percentage": pct,
@@ -564,10 +619,11 @@ def compute_item_statistics(item: dict, submissions: list) -> dict:
             if c_ans and s_ans == c_ans and c_ans != "":
                 corr_cnt += 1
         pct = round(corr_cnt / total_submissions * 100, 1)
+        q_label = str(sa_titles.get(q_str, "")).strip() or f"Câu {i}"
         questions_stat.append({
             "id": f"sa_{i}",
             "section": "Trả lời ngắn",
-            "question_label": f"Phần Trả lời ngắn (Câu {i})",
+            "question_label": f"Phần Trả lời ngắn ({q_label})",
             "correct_count": corr_cnt,
             "total_count": total_submissions,
             "percentage": pct,
@@ -1078,6 +1134,7 @@ class AssignmentCreate(BaseModel):
     tf_score_3: Optional[float] = 0.50
     tf_score_4: Optional[float] = 1.00
     sa_score_per_q: Optional[float] = 0.50
+    question_titles: Optional[str] = "{}"
 
 @app.post("/api/assignments")
 def create_assignment(a: AssignmentCreate):
@@ -1087,15 +1144,16 @@ def create_assignment(a: AssignmentCreate):
     tf_c = a.tf_count or 0
     sa_c = a.sa_count or 0
     cleaned_key = sanitize_and_clean_answer_key(a.answer_key or "{}", mc_c, tf_c, sa_c)
+    cleaned_titles = sanitize_question_titles(a.question_titles or "{}", mc_c, tf_c, sa_c)
 
     cursor.execute("""
         INSERT INTO assignments (title, content, pdf_url, due_date, mc_count, tf_count, sa_count, answer_key,
-                                 mc_score_per_q, tf_score_1, tf_score_2, tf_score_3, tf_score_4, sa_score_per_q)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                                 mc_score_per_q, tf_score_1, tf_score_2, tf_score_3, tf_score_4, sa_score_per_q, question_titles)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
     """, (
         a.title, a.content, a.pdf_url or "", a.due_date, mc_c, tf_c, sa_c, cleaned_key,
         a.mc_score_per_q or 0.25, a.tf_score_1 or 0.10, a.tf_score_2 or 0.25,
-        a.tf_score_3 or 0.50, a.tf_score_4 or 1.00, a.sa_score_per_q or 0.50
+        a.tf_score_3 or 0.50, a.tf_score_4 or 1.00, a.sa_score_per_q or 0.50, cleaned_titles
     ))
     conn.commit()
     cursor.close()
@@ -1110,16 +1168,17 @@ def update_assignment(assignment_id: int, a: AssignmentCreate):
     tf_c = a.tf_count or 0
     sa_c = a.sa_count or 0
     cleaned_key = sanitize_and_clean_answer_key(a.answer_key or "{}", mc_c, tf_c, sa_c)
+    cleaned_titles = sanitize_question_titles(a.question_titles or "{}", mc_c, tf_c, sa_c)
 
     cursor.execute("""
         UPDATE assignments
         SET title = %s, content = %s, pdf_url = %s, due_date = %s, mc_count = %s, tf_count = %s, sa_count = %s, answer_key = %s,
-            mc_score_per_q = %s, tf_score_1 = %s, tf_score_2 = %s, tf_score_3 = %s, tf_score_4 = %s, sa_score_per_q = %s
+            mc_score_per_q = %s, tf_score_1 = %s, tf_score_2 = %s, tf_score_3 = %s, tf_score_4 = %s, sa_score_per_q = %s, question_titles = %s
         WHERE id = %s
     """, (
         a.title, a.content, a.pdf_url or "", a.due_date, mc_c, tf_c, sa_c, cleaned_key,
         a.mc_score_per_q or 0.25, a.tf_score_1 or 0.10, a.tf_score_2 or 0.25,
-        a.tf_score_3 or 0.50, a.tf_score_4 or 1.00, a.sa_score_per_q or 0.50,
+        a.tf_score_3 or 0.50, a.tf_score_4 or 1.00, a.sa_score_per_q or 0.50, cleaned_titles,
         assignment_id
     ))
     
@@ -1197,7 +1256,7 @@ def get_submission_detail(submission_id: int):
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("""
-        SELECT s.*, a.answer_key, a.mc_count, a.tf_count, a.sa_count, a.title as assignment_title,
+        SELECT s.*, a.answer_key, a.question_titles, a.mc_count, a.tf_count, a.sa_count, a.title as assignment_title,
                a.mc_score_per_q, a.tf_score_1, a.tf_score_2, a.tf_score_3, a.tf_score_4, a.sa_score_per_q
         FROM submissions s
         JOIN assignments a ON s.assignment_id = a.id
@@ -1220,7 +1279,8 @@ def get_submission_detail(submission_id: int):
         tf_score_2=float(sub.get("tf_score_2") or 0.25),
         tf_score_3=float(sub.get("tf_score_3") or 0.50),
         tf_score_4=float(sub.get("tf_score_4") or 1.00),
-        sa_score_per_q=float(sub.get("sa_score_per_q") or 0.50)
+        sa_score_per_q=float(sub.get("sa_score_per_q") or 0.50),
+        question_titles_raw=sub.get("question_titles") or "{}"
     )
     result = dict(sub)
     result["raw_score"] = float(result["raw_score"]) if result.get("raw_score") is not None else 0.0
@@ -1329,6 +1389,7 @@ class ExamCreate(BaseModel):
     tf_score_3: Optional[float] = 0.50
     tf_score_4: Optional[float] = 1.00
     sa_score_per_q: Optional[float] = 0.50
+    question_titles: Optional[str] = "{}"
 
 @app.post("/api/exams")
 def create_exam(e: ExamCreate):
@@ -1338,15 +1399,16 @@ def create_exam(e: ExamCreate):
     tf_c = e.tf_count or 0
     sa_c = e.sa_count or 0
     cleaned_key = sanitize_and_clean_answer_key(e.answer_key or "{}", mc_c, tf_c, sa_c)
+    cleaned_titles = sanitize_question_titles(e.question_titles or "{}", mc_c, tf_c, sa_c)
 
     cursor.execute("""
         INSERT INTO exams (title, pdf_url, content, question_mathml, due_date, duration_minutes, mc_count, tf_count, sa_count, answer_key,
-                           mc_score_per_q, tf_score_1, tf_score_2, tf_score_3, tf_score_4, sa_score_per_q)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                           mc_score_per_q, tf_score_1, tf_score_2, tf_score_3, tf_score_4, sa_score_per_q, question_titles)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
     """, (
         e.title, e.pdf_url or "", e.content or "", e.question_mathml or "", e.due_date or "", e.duration_minutes or 60, mc_c, tf_c, sa_c, cleaned_key,
         e.mc_score_per_q or 0.25, e.tf_score_1 or 0.10, e.tf_score_2 or 0.25,
-        e.tf_score_3 or 0.50, e.tf_score_4 or 1.00, e.sa_score_per_q or 0.50
+        e.tf_score_3 or 0.50, e.tf_score_4 or 1.00, e.sa_score_per_q or 0.50, cleaned_titles
     ))
     conn.commit()
     cursor.close()
@@ -1361,17 +1423,18 @@ def update_exam(exam_id: int, e: ExamCreate):
     tf_c = e.tf_count or 0
     sa_c = e.sa_count or 0
     cleaned_key = sanitize_and_clean_answer_key(e.answer_key or "{}", mc_c, tf_c, sa_c)
+    cleaned_titles = sanitize_question_titles(e.question_titles or "{}", mc_c, tf_c, sa_c)
 
     cursor.execute("""
         UPDATE exams
         SET title = %s, pdf_url = %s, content = %s, question_mathml = %s, due_date = %s, duration_minutes = %s,
             mc_count = %s, tf_count = %s, sa_count = %s, answer_key = %s,
-            mc_score_per_q = %s, tf_score_1 = %s, tf_score_2 = %s, tf_score_3 = %s, tf_score_4 = %s, sa_score_per_q = %s
+            mc_score_per_q = %s, tf_score_1 = %s, tf_score_2 = %s, tf_score_3 = %s, tf_score_4 = %s, sa_score_per_q = %s, question_titles = %s
         WHERE id = %s
     """, (
         e.title, e.pdf_url or "", e.content or "", e.question_mathml or "", e.due_date or "", e.duration_minutes or 60, mc_c, tf_c, sa_c, cleaned_key,
         e.mc_score_per_q or 0.25, e.tf_score_1 or 0.10, e.tf_score_2 or 0.25,
-        e.tf_score_3 or 0.50, e.tf_score_4 or 1.00, e.sa_score_per_q or 0.50,
+        e.tf_score_3 or 0.50, e.tf_score_4 or 1.00, e.sa_score_per_q or 0.50, cleaned_titles,
         exam_id
     ))
     
@@ -1434,7 +1497,7 @@ def get_exam_submission_detail(submission_id: int):
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("""
-        SELECT s.*, e.answer_key, e.mc_count, e.tf_count, e.sa_count, e.title as exam_title,
+        SELECT s.*, e.answer_key, e.question_titles, e.mc_count, e.tf_count, e.sa_count, e.title as exam_title,
                e.mc_score_per_q, e.tf_score_1, e.tf_score_2, e.tf_score_3, e.tf_score_4, e.sa_score_per_q
         FROM exam_submissions s
         JOIN exams e ON s.exam_id = e.id
@@ -1457,7 +1520,8 @@ def get_exam_submission_detail(submission_id: int):
         tf_score_2=float(sub.get("tf_score_2") or 0.25),
         tf_score_3=float(sub.get("tf_score_3") or 0.50),
         tf_score_4=float(sub.get("tf_score_4") or 1.00),
-        sa_score_per_q=float(sub.get("sa_score_per_q") or 0.50)
+        sa_score_per_q=float(sub.get("sa_score_per_q") or 0.50),
+        question_titles_raw=sub.get("question_titles") or "{}"
     )
     result = dict(sub)
     result["raw_score"] = float(result["raw_score"]) if result.get("raw_score") is not None else 0.0
