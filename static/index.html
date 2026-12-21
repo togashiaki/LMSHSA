@@ -6,7 +6,7 @@
     <meta name="description" content="Cổng học tập trực tuyến: bài giảng, tài liệu, bài tập về nhà, đề kiểm tra và điểm danh lớp học.">
     <meta name="theme-color" content="#F6F5F2">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23232320'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='sans-serif' font-size='15' font-weight='700' fill='%23FAF9F6'%3EL%3C/text%3E%3C/svg%3E">
-    <title>Lớp Học Trực Tuyến</title>
+    <title>HSA 2027</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
@@ -619,7 +619,7 @@
                     <div class="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style="background:var(--primary);color:var(--primary-ink)">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
                     </div>
-                    <div class="font-display font-bold text-sm text-[#1C1B18] leading-tight">LMS Portal</div>
+                    <div class="font-display font-bold text-sm text-[#1C1B18] leading-tight">HSA 2027</div>
                 </div>
                 <!-- Nút đóng sidebar trên mobile -->
                 <button @click="sidebarOpen=false" class="md:hidden p-1.5 text-[#6F6C63] hover:text-[#1C1B18] rounded-lg hover:bg-[#ECEAE4]">
@@ -659,6 +659,10 @@
                         <button @click="switchTab('lessons')" :class="activeTab==='lessons'?'active':''" class="nav-item">
                             <svg style="width:18px;height:18px" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
                             Bài học & Tài liệu
+                        </button>
+                        <button @click="switchTab('formulas')" :class="activeTab==='formulas'?'active':''" class="nav-item">
+                            <svg style="width:18px;height:18px" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.871 4A17.926 17.926 0 003 12c0 2.874.673 5.59 1.871 8m14.13 0a17.926 17.926 0 001.87-8c0-2.874-.673-5.59-1.87-8M9 9h1.246a1 1 0 01.961.725l1.586 5.55a1 1 0 00.961.725H15m1-7h-.08a2 2 0 00-1.519.698L9.6 15.302A2 2 0 018.08 16H8"/></svg>
+                            Công thức
                         </button>
                     </div>
                 </div>
@@ -1043,6 +1047,116 @@
                             </div>
                         </div>
 
+                    </div>
+                </section>
+
+                <!-- ═══════════════════════════════ 0.5 CÔNG THỨC (THEO BÀI HỌC / BẢNG) ═══════════════════════════════ -->
+                <section x-show="activeTab==='formulas'" class="section-animate space-y-4">
+                    <div class="card p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                        <div class="flex flex-col sm:flex-row gap-2.5 flex-1">
+                            <div class="relative flex-1 max-w-sm">
+                                <svg class="w-4 h-4 text-[#6F6C63] absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                                <input type="text" x-model="formulaSearch" @input="renderMath()" placeholder="Tìm công thức, ghi chú..." class="form-input pl-9 py-2 text-sm">
+                            </div>
+                            <select x-model="formulaChapterFilter" @change="renderMath()" aria-label="Lọc theo chương" class="form-input py-2 text-sm sm:w-44">
+                                <option value="Tất cả">Tất cả chương</option>
+                                <template x-for="ch in getFormulaChapters()" :key="ch">
+                                    <option :value="ch" x-text="ch"></option>
+                                </template>
+                            </select>
+                            <select x-model="formulaLessonFilter" @change="renderMath()" aria-label="Lọc theo bài học" class="form-input py-2 text-sm sm:w-52">
+                                <option value="all">Tất cả bài học</option>
+                                <option value="none">Công thức chung</option>
+                                <template x-for="l in lessons" :key="l.id">
+                                    <option :value="String(l.id)" x-text="l.title"></option>
+                                </template>
+                            </select>
+                        </div>
+
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <div class="flex bg-[#F2F0EA] rounded-lg p-1">
+                                <button type="button" @click="formulaView='cards'; renderMath()" :class="formulaView==='cards' ? 'bg-white text-[#1C1B18] font-semibold' : 'text-[#6F6C63] font-medium'" class="px-3 py-1.5 rounded-md text-xs transition">Theo bài</button>
+                                <button type="button" @click="formulaView='table'; renderMath()" :class="formulaView==='table' ? 'bg-white text-[#1C1B18] font-semibold' : 'text-[#6F6C63] font-medium'" class="px-3 py-1.5 rounded-md text-xs transition">Dạng bảng</button>
+                            </div>
+                            <button x-show="role==='teacher'" @click="openCreateFormulaModal()" class="btn-primary py-2 text-sm flex-shrink-0">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                                Thêm công thức
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Chế độ 1: Xem theo thẻ / nhóm chương -->
+                    <div x-show="formulaView==='cards'" class="space-y-5">
+                        <template x-for="group in groupedFormulas()" :key="group.chapter">
+                            <div class="space-y-3">
+                                <div class="flex items-center gap-2 border-b border-[#E6E4DE] pb-2">
+                                    <h3 class="font-display font-semibold text-sm text-[#1C1B18]" x-text="group.chapter"></h3>
+                                    <span class="text-xs text-[#6F6C63] font-mono" x-text="'(' + group.items.length + ')'"></span>
+                                </div>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <template x-for="f in group.items" :key="f.id">
+                                        <div class="card p-4 space-y-2.5 flex flex-col">
+                                            <div class="flex items-start justify-between gap-2">
+                                                <div class="min-w-0">
+                                                    <div class="font-semibold text-sm text-[#1C1B18]" x-text="f.title"></div>
+                                                    <div x-show="f.lesson_title" class="text-xs text-[#9A5B32] mt-0.5 truncate" x-text="f.lesson_title"></div>
+                                                </div>
+                                                <div x-show="role==='teacher'" class="flex items-center gap-1 flex-shrink-0">
+                                                    <button type="button" @click="openEditFormulaModal(f)" aria-label="Sửa công thức" class="btn-ghost p-1" title="Sửa">
+                                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                                                    </button>
+                                                    <button type="button" @click="deleteFormula(f)" aria-label="Xóa công thức" class="btn-ghost p-1 hover:text-[#8C2D26] hover:bg-[#FBEDEC]" title="Xóa">
+                                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <div class="p-3 rounded-lg bg-[#FAF9F6] border border-[#ECEAE4] text-sm text-[#1C1B18] whitespace-pre-line overflow-x-auto leading-relaxed" x-text="f.content"></div>
+                                            <div x-show="f.note" class="text-xs text-[#6F6C63] whitespace-pre-line leading-relaxed" x-text="'Ghi chú: ' + f.note"></div>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+                        </template>
+                        <div x-show="filteredFormulas().length===0" class="card p-10 text-center text-sm text-[#6F6C63]">
+                            Chưa có công thức nào phù hợp.
+                        </div>
+                    </div>
+
+                    <!-- Chế độ 2: Xem dạng bảng tra cứu nhanh -->
+                    <div x-show="formulaView==='table'" class="card overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="data-table min-w-[760px]">
+                                <thead>
+                                    <tr>
+                                        <th class="w-48">Tên công thức</th>
+                                        <th class="w-44">Chương / Bài</th>
+                                        <th>Nội dung công thức</th>
+                                        <th class="w-48">Ghi chú</th>
+                                        <th x-show="role==='teacher'" class="text-right w-28">Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <template x-for="f in filteredFormulas()" :key="'tbl-'+f.id">
+                                        <tr>
+                                            <td class="font-semibold text-[#1C1B18] align-top" x-text="f.title"></td>
+                                            <td class="align-top text-xs">
+                                                <div class="font-medium text-[#393832]" x-text="f.chapter || 'Chương 1'"></div>
+                                                <div x-show="f.lesson_title" class="text-[#9A5B32] mt-0.5" x-text="f.lesson_title"></div>
+                                            </td>
+                                            <td class="align-top whitespace-pre-line overflow-x-auto leading-relaxed" x-text="f.content"></td>
+                                            <td class="align-top text-xs text-[#6F6C63] whitespace-pre-line" x-text="f.note || '—'"></td>
+                                            <td x-show="role==='teacher'" class="align-top text-right whitespace-nowrap">
+                                                <button type="button" @click="openEditFormulaModal(f)" class="btn-secondary py-1 px-2 text-xs">Sửa</button>
+                                                <button type="button" @click="deleteFormula(f)" class="btn-danger py-1 px-2 text-xs ml-1">Xóa</button>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                    <tr x-show="filteredFormulas().length===0">
+                                        <td :colspan="role==='teacher' ? 5 : 4" class="text-center py-8 text-sm text-[#6F6C63]">Chưa có công thức nào phù hợp</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </section>
 
@@ -1802,6 +1916,60 @@
                     </template>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- ══════════════════════════ MODAL: THÊM / SỬA CÔNG THỨC ══════════════════════════ -->
+    <div x-show="formulaModalOpen" x-cloak class="modal-overlay" @keydown.escape.window="formulaModalOpen=false">
+        <div class="modal-box max-w-2xl my-8">
+            <div class="modal-header">
+                <h3 class="modal-title" x-text="isEditingFormula ? 'Sửa công thức' : 'Thêm công thức mới'"></h3>
+                <button @click="formulaModalOpen=false" class="btn-ghost" aria-label="Đóng">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <form @submit.prevent="saveFormula()" class="modal-body space-y-4 max-h-[75vh] overflow-y-auto">
+                <div>
+                    <label class="form-label" for="fm-title">Tên công thức / chủ đề *</label>
+                    <input id="fm-title" type="text" x-model="formulaForm.title" placeholder="Ví dụ: Công thức đạo hàm hàm hợp" class="form-input">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="form-label" for="fm-chapter">Chương / chuyên đề</label>
+                        <input id="fm-chapter" type="text" x-model="formulaForm.chapter" placeholder="Chương 1" class="form-input">
+                    </div>
+                    <div>
+                        <label class="form-label" for="fm-lesson">Gắn với bài học (tùy chọn)</label>
+                        <select id="fm-lesson" x-model="formulaForm.lesson_id" class="form-input">
+                            <option value="">-- Chung --</option>
+                            <template x-for="l in lessons" :key="l.id">
+                                <option :value="String(l.id)" x-text="l.title"></option>
+                            </template>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="fm-order">Thứ tự</label>
+                        <input id="fm-order" type="number" min="0" x-model.number="formulaForm.order_index" class="form-input font-mono">
+                    </div>
+                </div>
+                <div>
+                    <label class="form-label" for="fm-content">Nội dung công thức (hỗ trợ LaTeX $...$ và $$...$$) *</label>
+                    <textarea id="fm-content" rows="4" x-model="formulaForm.content" @input.debounce.300ms="renderMath()"
+                              placeholder="Ví dụ: $$f'(x) = \lim_{h \to 0} \frac{f(x+h)-f(x)}{h}$$" class="form-input font-mono text-sm"></textarea>
+                </div>
+                <div class="p-3 rounded-lg bg-[#FAF9F6] border border-[#E6E4DE]" x-show="formulaForm.content.trim()">
+                    <div class="text-xs font-semibold text-[#6F6C63] mb-1.5">Xem trước</div>
+                    <div class="text-sm text-[#1C1B18] whitespace-pre-line overflow-x-auto leading-relaxed" x-text="formulaForm.content"></div>
+                </div>
+                <div>
+                    <label class="form-label" for="fm-note">Ghi chú / điều kiện áp dụng</label>
+                    <textarea id="fm-note" rows="2" x-model="formulaForm.note" placeholder="Ví dụ: Áp dụng với mọi x > 0..." class="form-input"></textarea>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" @click="formulaModalOpen=false" class="btn-secondary">Hủy</button>
+                    <button type="submit" :disabled="formulaSubmitting" class="btn-primary disabled:opacity-60" x-text="formulaSubmitting ? 'Đang lưu...' : 'Lưu công thức'"></button>
+                </div>
+            </form>
         </div>
     </div>
 
@@ -2929,7 +3097,19 @@
 
     <!-- ══════════════════════════ JAVASCRIPT APP STATE & LOGIC ══════════════════════════ -->
     <script>
-        const APP_NAME = 'Lớp Học Trực Tuyến';
+        const APP_NAME = 'HSA 2027';
+
+        function getVietnamTodayISO() {
+            // Lấy ngày hiện tại theo múi giờ Hà Nội (YYYY-MM-DD)
+            const parts = new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Asia/Ho_Chi_Minh',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit'
+            }).formatToParts(new Date());
+            const map = Object.fromEntries(parts.map(p => [p.type, p.value]));
+            return `${map.year}-${map.month}-${map.day}`;
+        }
 
         function classroomApp() {
             return {
@@ -2996,6 +3176,18 @@
                     cleanCropMode: false
                 },
 
+                // STATE CÔNG THỨC
+                formulas: [],
+                formulaSearch: '',
+                formulaChapterFilter: 'Tất cả',
+                formulaLessonFilter: 'all',
+                formulaView: 'cards', // 'cards' | 'table'
+                formulaModalOpen: false,
+                isEditingFormula: false,
+                editingFormulaId: null,
+                formulaSubmitting: false,
+                formulaForm: { title: '', chapter: 'Chương 1', lesson_id: '', content: '', note: '', order_index: 0 },
+
                 // STATE BÀI HỌC (3 TAB: VIDEO BÀI HỌC, VIDEO CHỮA BTVN, NHIỀU TÀI LIỆU)
                 lessons: [],
                 activeLesson: null,
@@ -3008,7 +3200,7 @@
                 editingLessonId: null,
                 lessonForm: {
                     title: '',
-                    lesson_date: new Date().toISOString().split('T')[0],
+                    lesson_date: getVietnamTodayISO(),
                     chapter: 'Chương 1',
                     order_index: 1,
                     lesson_video_url: '',
@@ -3087,7 +3279,7 @@
                 submissionDetailLoading: false,
                 submissionDetail: null,
 
-                newAttendanceDate: new Date().toISOString().split('T')[0],
+                newAttendanceDate: getVietnamTodayISO(),
                 newStudent: { student_code: '', full_name: '' },
 
                 toast(message, type = 'info') {
@@ -3143,7 +3335,7 @@
                 },
 
                 getAllowedTabs() {
-                    const base = ['dashboard', 'lessons', 'assignments', 'exams', 'attendance'];
+                    const base = ['dashboard', 'lessons', 'formulas', 'assignments', 'exams', 'attendance'];
                     return this.role === 'teacher' ? [...base, 'students', 'accounts'] : base;
                 },
 
@@ -3168,7 +3360,7 @@
                     });
                     // Khóa cuộn nền khi có modal mở
                     this.$watch(() => (
-                        this.lessonModalOpen || this.assignmentModalOpen || this.examModalOpen ||
+                        this.lessonModalOpen || this.formulaModalOpen || this.assignmentModalOpen || this.examModalOpen ||
                         this.studentWorkModalOpen || this.viewSubmissionsOpen || this.statsModalOpen ||
                         this.submissionDetailOpen || this.vietqrModalOpen || this.changePwModalOpen ||
                         this.accountModalOpen || this.tempPwModal.open || this.confirmState.open ||
@@ -3342,6 +3534,7 @@
                     try {
                         const tasks = [
                             this.fetchLessons(),
+                            this.fetchFormulas(),
                             this.fetchStudents(),
                             this.fetchAttendance(),
                             this.fetchAttendanceDates(),
@@ -3366,6 +3559,7 @@
                     const titles = {
                         'dashboard': 'Tổng quan',
                         'lessons': 'Bài học & Tài liệu',
+                        'formulas': 'Công thức',
                         'attendance': 'Điểm danh',
                         'students': 'Danh sách học sinh',
                         'accounts': 'Tài khoản',
@@ -3373,6 +3567,116 @@
                         'exams': 'Đề kiểm tra trực tuyến'
                     };
                     return titles[this.activeTab] || this.appName;
+                },
+
+                // ── LOGIC CÔNG THỨC (FORMULAS) ──
+                async fetchFormulas() {
+                    try {
+                        const res = await this.api('/api/formulas');
+                        if (res.ok) this.formulas = await res.json();
+                    } catch (e) {}
+                },
+                getFormulaChapters() {
+                    const set = new Set();
+                    (this.formulas || []).forEach(f => { if (f.chapter) set.add(f.chapter); });
+                    return Array.from(set).sort();
+                },
+                filteredFormulas() {
+                    const q = (this.formulaSearch || '').trim().toLowerCase();
+                    return (this.formulas || []).filter(f => {
+                        const matchQ = !q ||
+                            (f.title || '').toLowerCase().includes(q) ||
+                            (f.content || '').toLowerCase().includes(q) ||
+                            (f.note || '').toLowerCase().includes(q) ||
+                            (f.lesson_title || '').toLowerCase().includes(q);
+                        const matchCh = this.formulaChapterFilter === 'Tất cả' || f.chapter === this.formulaChapterFilter;
+                        const matchLesson = this.formulaLessonFilter === 'all'
+                            ? true
+                            : (this.formulaLessonFilter === 'none' ? !f.lesson_id : String(f.lesson_id) === this.formulaLessonFilter);
+                        return matchQ && matchCh && matchLesson;
+                    });
+                },
+                groupedFormulas() {
+                    const groups = {};
+                    this.filteredFormulas().forEach(f => {
+                        const ch = f.chapter || 'Chương 1';
+                        if (!groups[ch]) groups[ch] = [];
+                        groups[ch].push(f);
+                    });
+                    return Object.keys(groups).sort().map(ch => ({ chapter: ch, items: groups[ch] }));
+                },
+                openCreateFormulaModal() {
+                    this.isEditingFormula = false;
+                    this.editingFormulaId = null;
+                    this.formulaForm = {
+                        title: '',
+                        chapter: this.formulaChapterFilter !== 'Tất cả' ? this.formulaChapterFilter : 'Chương 1',
+                        lesson_id: (this.formulaLessonFilter !== 'all' && this.formulaLessonFilter !== 'none') ? this.formulaLessonFilter : '',
+                        content: '',
+                        note: '',
+                        order_index: (this.formulas.length || 0) + 1
+                    };
+                    this.formulaModalOpen = true;
+                },
+                openEditFormulaModal(f) {
+                    this.isEditingFormula = true;
+                    this.editingFormulaId = f.id;
+                    this.formulaForm = {
+                        title: f.title || '',
+                        chapter: f.chapter || 'Chương 1',
+                        lesson_id: f.lesson_id ? String(f.lesson_id) : '',
+                        content: f.content || '',
+                        note: f.note || '',
+                        order_index: f.order_index || 0
+                    };
+                    this.formulaModalOpen = true;
+                    this.renderMath();
+                },
+                async saveFormula() {
+                    if (!this.formulaForm.title.trim() || !this.formulaForm.content.trim()) {
+                        this.toast('Vui lòng nhập tên và nội dung công thức', 'error');
+                        return;
+                    }
+                    this.formulaSubmitting = true;
+                    try {
+                        const payload = {
+                            title: this.formulaForm.title.trim(),
+                            chapter: (this.formulaForm.chapter || 'Chương 1').trim(),
+                            lesson_id: this.formulaForm.lesson_id ? Number(this.formulaForm.lesson_id) : null,
+                            content: this.formulaForm.content.trim(),
+                            note: (this.formulaForm.note || '').trim(),
+                            order_index: Number(this.formulaForm.order_index) || 0
+                        };
+                        const url = this.isEditingFormula ? '/api/formulas/' + this.editingFormulaId : '/api/formulas';
+                        const method = this.isEditingFormula ? 'PUT' : 'POST';
+                        const res = await this.api(url, { method, body: payload });
+                        if (res.ok) {
+                            this.toast(this.isEditingFormula ? 'Đã cập nhật công thức' : 'Đã thêm công thức', 'success');
+                            this.formulaModalOpen = false;
+                            await this.fetchFormulas();
+                            this.renderMath();
+                        } else {
+                            const d = await res.json().catch(() => ({}));
+                            this.toast(d.detail || 'Lưu công thức thất bại', 'error');
+                        }
+                    } finally {
+                        this.formulaSubmitting = false;
+                    }
+                },
+                async deleteFormula(f) {
+                    const ok = await this.confirmDialog({
+                        title: 'Xóa công thức',
+                        message: `Xóa công thức "${f.title}"?`,
+                        confirmText: 'Xóa',
+                        danger: true
+                    });
+                    if (!ok) return;
+                    const res = await this.api('/api/formulas/' + f.id, { method: 'DELETE' });
+                    if (res.ok) {
+                        this.toast('Đã xóa công thức', 'success');
+                        await this.fetchFormulas();
+                        this.renderMath();
+                    }
                 },
 
                 // ── LOGIC BÀI HỌC (LESSONS) ──
@@ -3476,7 +3780,7 @@
                     let nextIdx = (this.lessons.length > 0) ? (Math.max(...this.lessons.map(l => l.order_index || 0)) + 1) : 1;
                     this.lessonForm = {
                         title: '',
-                        lesson_date: new Date().toISOString().split('T')[0],
+                        lesson_date: getVietnamTodayISO(),
                         chapter: 'Chương 1',
                         order_index: nextIdx,
                         lesson_video_url: '',
@@ -3606,8 +3910,12 @@
 
                 renderMath() {
                     this.$nextTick(() => {
-                        if (window.MathJax && window.MathJax.typeset) {
-                            window.MathJax.typeset();
+                        if (window.MathJax) {
+                            if (typeof window.MathJax.typesetPromise === 'function') {
+                                window.MathJax.typesetPromise().catch(() => {});
+                            } else if (typeof window.MathJax.typeset === 'function') {
+                                window.MathJax.typeset();
+                            }
                         }
                     });
                 },
@@ -3615,8 +3923,28 @@
                 formatDateTimeDisplay(dtStr) {
                     if (!dtStr) return '';
                     try {
-                        let d = new Date(dtStr);
-                        return d.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
+                        let s = String(dtStr).trim();
+                        // Chuỗi từ <input type="datetime-local"> dạng YYYY-MM-DDTHH:mm không có giây/timezone: giữ nguyên giờ người dùng nhập
+                        if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s)) {
+                            const [datePart, timePart] = s.split('T');
+                            const [y, m, d] = datePart.split('-');
+                            return `${timePart} ${d}/${m}/${y}`;
+                        }
+                        // Timestamp từ PostgreSQL (UTC nhưng không có Z) -> gắn Z để hiểu đúng UTC rồi chuyển sang giờ Hà Nội
+                        if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}/.test(s) && !/(Z|[+-]\d{2}:?\d{2})$/i.test(s)) {
+                            s = s.replace(' ', 'T') + 'Z';
+                        }
+                        const d = new Date(s);
+                        if (isNaN(d.getTime())) return dtStr;
+                        return d.toLocaleString('vi-VN', {
+                            timeZone: 'Asia/Ho_Chi_Minh',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            day: '2-digit',
+                            month: '2-digit',
+                            year: 'numeric',
+                            hour12: false
+                        });
                     } catch (e) { return dtStr; }
                 },
 

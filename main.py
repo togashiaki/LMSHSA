@@ -318,6 +318,16 @@ def init_db():
         description TEXT DEFAULT '',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
+    CREATE TABLE IF NOT EXISTS formulas (
+        id SERIAL PRIMARY KEY,
+        title TEXT NOT NULL,
+        chapter VARCHAR(100) DEFAULT 'Chương 1',
+        lesson_id INTEGER REFERENCES lessons(id) ON DELETE SET NULL,
+        content TEXT NOT NULL,
+        note TEXT DEFAULT '',
+        order_index INTEGER DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
     """)
     
     cursor.execute("""
@@ -1464,6 +1474,73 @@ def delete_lesson(lesson_id: int, teacher: dict = Depends(require_teacher)):
         cursor.execute("DELETE FROM lessons WHERE id = %s", (lesson_id,))
         conn.commit()
     return {"message": "Đã xóa bài học"}
+
+# --- CÔNG THỨC TOÁN / TÀI LIỆU TRA CỨU ---
+class FormulaCreate(BaseModel):
+    title: str
+    chapter: Optional[str] = "Chương 1"
+    lesson_id: Optional[int] = None
+    content: str
+    note: Optional[str] = ""
+    order_index: Optional[int] = 0
+
+@app.get("/api/formulas")
+def get_formulas(user: dict = Depends(get_current_user)):
+    with db() as (conn, cursor):
+        cursor.execute("""
+            SELECT f.*, l.title AS lesson_title
+            FROM formulas f
+            LEFT JOIN lessons l ON f.lesson_id = l.id
+            ORDER BY f.chapter ASC, f.order_index ASC, f.id ASC
+        """)
+        rows = cursor.fetchall()
+    return [dict(r) for r in rows]
+
+@app.post("/api/formulas")
+def create_formula(f: FormulaCreate, teacher: dict = Depends(require_teacher)):
+    title = (f.title or "").strip()
+    content = (f.content or "").strip()
+    if not title or not content:
+        raise HTTPException(status_code=400, detail="Vui lòng nhập tên và nội dung công thức")
+    with db() as (conn, cursor):
+        if f.lesson_id is not None:
+            cursor.execute("SELECT id FROM lessons WHERE id = %s", (f.lesson_id,))
+            if not cursor.fetchone():
+                raise HTTPException(status_code=400, detail="Bài học liên kết không tồn tại")
+        cursor.execute("""
+            INSERT INTO formulas (title, chapter, lesson_id, content, note, order_index)
+            VALUES (%s, %s, %s, %s, %s, %s)
+        """, (title, (f.chapter or "Chương 1").strip(), f.lesson_id, content, (f.note or "").strip(), f.order_index or 0))
+        conn.commit()
+    return {"message": "Đã thêm công thức"}
+
+@app.put("/api/formulas/{formula_id}")
+def update_formula(formula_id: int, f: FormulaCreate, teacher: dict = Depends(require_teacher)):
+    title = (f.title or "").strip()
+    content = (f.content or "").strip()
+    if not title or not content:
+        raise HTTPException(status_code=400, detail="Vui lòng nhập tên và nội dung công thức")
+    with db() as (conn, cursor):
+        if f.lesson_id is not None:
+            cursor.execute("SELECT id FROM lessons WHERE id = %s", (f.lesson_id,))
+            if not cursor.fetchone():
+                raise HTTPException(status_code=400, detail="Bài học liên kết không tồn tại")
+        cursor.execute("""
+            UPDATE formulas
+            SET title = %s, chapter = %s, lesson_id = %s, content = %s, note = %s, order_index = %s
+            WHERE id = %s
+        """, (title, (f.chapter or "Chương 1").strip(), f.lesson_id, content, (f.note or "").strip(), f.order_index or 0, formula_id))
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Không tìm thấy công thức")
+        conn.commit()
+    return {"message": "Đã cập nhật công thức"}
+
+@app.delete("/api/formulas/{formula_id}")
+def delete_formula(formula_id: int, teacher: dict = Depends(require_teacher)):
+    with db() as (conn, cursor):
+        cursor.execute("DELETE FROM formulas WHERE id = %s", (formula_id,))
+        conn.commit()
+    return {"message": "Đã xóa công thức"}
 
 # --- TÀI LIỆU GOOGLE DRIVE ---
 @app.get("/api/documents")
