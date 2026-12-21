@@ -8,7 +8,7 @@
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <script>
         window.MathJax = {
             tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] },
@@ -23,14 +23,15 @@
                     fontFamily: {
                         sans: ['Be Vietnam Pro', 'ui-sans-serif', 'system-ui'],
                         display: ['Be Vietnam Pro', 'ui-sans-serif', 'system-ui'],
+                        mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
                     },
                     colors: {
                         primary: {
-                            50: '#F2FAFB', 100: '#E0F4F5', 200: '#C2E9EB',
-                            300: '#85CED1', 400: '#5BBAC0', 500: '#35A0A7',
-                            600: '#1F8188', 700: '#16666C', 800: '#125156', 900: '#0D3B3F'
+                            50: '#F6F5F2', 100: '#ECEAE4', 200: '#DCDBD4',
+                            300: '#C4C2B8', 400: '#9E9B90', 500: '#747167',
+                            600: '#525048', 700: '#393832', 800: '#272622', 900: '#1C1B18'
                         },
-                        edu: { bg: '#F6F9FA', surface: '#FFFFFF', border: '#E2E8F0', muted: '#94A3B8', text: '#0F172A', subtle: '#475569' }
+                        edu: { bg: '#F6F5F2', surface: '#FFFFFF', border: '#E6E4DE', muted: '#8C8980', text: '#1C1B18', subtle: '#57554F' }
                     }
                 }
             }
@@ -38,26 +39,33 @@
     </script>
     <style>
         :root {
-            --primary: #85CED1;
-            --primary-hover: #6EC1C5;
-            --primary-ink: #0B2F33;
-            --primary-text: #16666C;
-            --primary-light: #EAF7F8;
-            --primary-border: #B5E4E6;
-            --primary-dark: #5EB5B9;
-            --success: #10B981;
-            --success-light: #ECFDF5;
-            --warning: #F59E0B;
-            --warning-light: #FFFBEB;
-            --danger: #EF4444;
-            --danger-light: #FEF2F2;
+            --primary: #232320;
+            --primary-hover: #383833;
+            --primary-ink: #FAF9F6;
+            --primary-text: #1C1B18;
+            --primary-light: #ECEAE4;
+            --primary-border: #D2D0C7;
+            --primary-dark: #181816;
+            --accent-warm: #9A5B32;
+            --accent-warm-light: #F7EFE9;
+            --success: #2D8A53;
+            --success-light: #EEF6F0;
+            --success-border: #BDDAC6;
+            --warning: #C08220;
+            --warning-light: #FBF4E6;
+            --warning-border: #E8CFA0;
+            --danger: #C2453B;
+            --danger-light: #FBEDEC;
+            --danger-border: #E7BCB8;
             --surface: #FFFFFF;
-            --bg: #F6F9FA;
-            --border: #E2E8F0;
-            --text: #0F172A;
-            --subtle: #475569;
-            --muted: #94A3B8;
-            --sidebar-w: 256px;
+            --surface-subtle: #F2F0EA;
+            --bg: #F6F5F2;
+            --border: #E6E4DE;
+            --border-strong: #D6D3CB;
+            --text: #1C1B18;
+            --subtle: #57554F;
+            --muted: #8C8980;
+            --sidebar-w: 252px;
         }
 
         [x-cloak] { display: none !important; }
@@ -71,18 +79,18 @@
             -webkit-font-smoothing: antialiased;
         }
 
-        h1, h2, h3, h4, h5, .font-display { font-family: 'Be Vietnam Pro', sans-serif; }
+        h1, h2, h3, h4, h5, .font-display { font-family: 'Be Vietnam Pro', sans-serif; letter-spacing: -0.015em; }
 
         /* ── Scrollbar ── */
         ::-webkit-scrollbar { width: 6px; height: 6px; }
         ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+        ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 99px; }
         ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
 
         /* ── Sidebar ── */
         .sidebar {
             width: var(--sidebar-w);
-            background: var(--surface);
+            background: #FBFAF8;
             border-right: 1px solid var(--border);
             display: flex;
             flex-direction: column;
@@ -98,7 +106,7 @@
                 left: 0;
                 z-index: 50;
                 height: 100vh;
-                box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.25);
+                box-shadow: 0 12px 32px -8px rgba(28, 27, 24, 0.22);
             }
         }
 
@@ -106,12 +114,12 @@
             display: flex;
             align-items: center;
             gap: 10px;
-            padding: 9px 12px;
-            border-radius: 10px;
+            padding: 8.5px 12px;
+            border-radius: 8px;
             font-size: 13.5px;
             font-weight: 500;
             color: var(--subtle);
-            transition: background 0.18s ease, color 0.18s ease, transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+            transition: background 0.16s ease, color 0.16s ease;
             cursor: pointer;
             border: none;
             background: transparent;
@@ -119,28 +127,28 @@
             text-align: left;
             position: relative;
         }
-        .nav-item:hover { background: var(--bg); color: var(--text); transform: translateX(2px); }
+        .nav-item:hover { background: var(--primary-light); color: var(--text); }
         .nav-item.active {
             background: var(--primary-light);
-            color: var(--primary-text);
+            color: var(--text);
             font-weight: 600;
         }
         .nav-item.active::before {
             content: '';
             position: absolute;
             left: 0;
-            top: 20%;
-            bottom: 20%;
-            width: 3px;
+            top: 22%;
+            bottom: 22%;
+            width: 2.5px;
             border-radius: 99px;
             background: var(--primary);
         }
-        .nav-item.active svg { color: var(--primary-text); }
+        .nav-item.active svg { color: var(--text); }
 
         .nav-group-label {
-            font-size: 11px;
-            font-weight: 700;
-            letter-spacing: 0.06em;
+            font-size: 10.5px;
+            font-weight: 600;
+            letter-spacing: 0.08em;
             text-transform: uppercase;
             color: var(--muted);
             padding: 0 12px;
@@ -151,63 +159,62 @@
         .stat-card {
             background: var(--surface);
             border: 1px solid var(--border);
-            border-radius: 14px;
+            border-radius: 12px;
             padding: 18px 20px;
-            transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+            transition: border-color 0.18s ease, box-shadow 0.18s ease;
         }
         .stat-card:hover {
-            border-color: var(--primary-border);
-            box-shadow: 0 8px 24px -8px rgba(133, 206, 209, 0.35);
-            transform: translateY(-2px);
+            border-color: var(--border-strong);
+            box-shadow: 0 4px 16px -6px rgba(28, 27, 24, 0.08);
         }
 
         /* ── Buttons ── */
         .btn-primary {
             background: var(--primary);
             color: var(--primary-ink);
-            font-weight: 700;
+            font-weight: 600;
             font-size: 13.5px;
-            padding: 9px 18px;
-            border-radius: 10px;
-            border: 1px solid rgba(11, 47, 51, 0.08);
+            padding: 9px 16px;
+            border-radius: 8px;
+            border: 1px solid var(--primary);
             cursor: pointer;
             display: inline-flex;
             align-items: center;
             gap: 6px;
-            transition: background 0.18s ease, box-shadow 0.18s ease, transform 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+            transition: background 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
         }
-        .btn-primary:hover { background: var(--primary-hover); box-shadow: 0 6px 16px -4px rgba(133, 206, 209, 0.6); transform: translateY(-1px); }
-        .btn-primary:active { transform: scale(0.97); }
+        .btn-primary:hover { background: var(--primary-hover); box-shadow: 0 4px 12px -4px rgba(28, 27, 24, 0.35); }
+        .btn-primary:active { transform: scale(0.98); }
 
         .btn-secondary {
             background: var(--surface);
-            color: var(--subtle);
-            font-weight: 600;
+            color: var(--text);
+            font-weight: 500;
             font-size: 13.5px;
-            padding: 9px 18px;
-            border-radius: 10px;
-            border: 1px solid var(--border);
+            padding: 9px 16px;
+            border-radius: 8px;
+            border: 1px solid var(--border-strong);
             cursor: pointer;
             display: inline-flex;
             align-items: center;
             gap: 6px;
-            transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
+            transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
         }
-        .btn-secondary:hover { background: var(--primary-light); border-color: var(--primary-border); color: var(--primary-text); }
+        .btn-secondary:hover { background: var(--surface-subtle); border-color: var(--muted); }
         .btn-secondary:active { transform: scale(0.98); }
 
         .btn-danger {
             background: var(--danger-light);
             color: var(--danger);
-            font-size: 13px;
+            font-size: 12.5px;
             font-weight: 600;
-            padding: 7px 14px;
-            border-radius: 8px;
-            border: 1px solid #fecaca;
+            padding: 6px 12px;
+            border-radius: 7px;
+            border: 1px solid var(--danger-border);
             cursor: pointer;
             transition: background 0.15s;
         }
-        .btn-danger:hover { background: #fee2e2; }
+        .btn-danger:hover { background: #F6DCDA; }
 
         .btn-ghost {
             background: transparent;
@@ -220,27 +227,27 @@
             align-items: center;
             transition: background 0.15s, color 0.15s;
         }
-        .btn-ghost:hover { background: var(--bg); color: var(--text); }
+        .btn-ghost:hover { background: var(--primary-light); color: var(--text); }
 
         /* ── Input ── */
         .form-input {
             width: 100%;
-            border: 1px solid var(--border);
-            border-radius: 10px;
-            padding: 9px 13px;
-            font-size: 14px;
+            border: 1px solid var(--border-strong);
+            border-radius: 8px;
+            padding: 9px 12px;
+            font-size: 13.5px;
             font-family: 'Be Vietnam Pro', sans-serif;
             color: var(--text);
-            background: var(--bg);
+            background: var(--surface);
             outline: none;
             transition: border-color 0.15s, box-shadow 0.15s;
         }
-        .form-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(133, 206, 209, 0.28); background: #fff; }
+        .form-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(35, 35, 32, 0.08); background: #fff; }
         .form-input::placeholder { color: var(--muted); }
 
         .form-label {
             display: block;
-            font-size: 13px;
+            font-size: 12.5px;
             font-weight: 600;
             color: var(--subtle);
             margin-bottom: 5px;
@@ -250,62 +257,62 @@
         .card {
             background: var(--surface);
             border: 1px solid var(--border);
-            border-radius: 14px;
-            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
-            transition: border-color 0.2s ease, box-shadow 0.2s ease;
+            border-radius: 12px;
+            box-shadow: 0 1px 2px rgba(28, 27, 24, 0.03);
+            transition: border-color 0.18s ease, box-shadow 0.18s ease;
         }
         .card-interactive {
-            transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+            transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
         }
         .card-interactive:hover {
-            border-color: var(--primary-border);
-            box-shadow: 0 10px 28px -10px rgba(133, 206, 209, 0.35);
-            transform: translateY(-2px);
+            border-color: var(--border-strong);
+            box-shadow: 0 8px 24px -10px rgba(28, 27, 24, 0.10);
+            transform: translateY(-1px);
         }
 
         /* ── Badge ── */
         .badge {
             display: inline-flex;
             align-items: center;
-            gap: 4px;
-            padding: 3px 10px;
-            border-radius: 8px;
-            font-size: 12px;
+            gap: 5px;
+            padding: 3px 9px;
+            border-radius: 6px;
+            font-size: 11.5px;
             font-weight: 600;
         }
-        .badge-blue { background: var(--primary-light); color: var(--primary-text); border: 1px solid var(--primary-border); }
-        .badge-green { background: var(--success-light); color: #047857; }
-        .badge-red { background: var(--danger-light); color: #dc2626; }
-        .badge-amber { background: var(--warning-light); color: #92400e; }
+        .badge-blue { background: var(--primary-light); color: var(--text); border: 1px solid var(--primary-border); }
+        .badge-green { background: var(--success-light); color: #1F5C38; border: 1px solid var(--success-border); }
+        .badge-red { background: var(--danger-light); color: #8C2D26; border: 1px solid var(--danger-border); }
+        .badge-amber { background: var(--warning-light); color: #875615; border: 1px solid var(--warning-border); }
         .badge-gray { background: var(--bg); color: var(--subtle); border: 1px solid var(--border); }
 
         /* ── Table ── */
         .data-table { width: 100%; border-collapse: collapse; }
-        .data-table thead tr { background: var(--bg); }
-        .data-table th { padding: 12px 16px; font-size: 12px; font-weight: 700; color: var(--subtle); text-transform: uppercase; letter-spacing: 0.04em; text-align: left; border-bottom: 1px solid var(--border); }
-        .data-table td { padding: 13px 16px; font-size: 14px; color: var(--text); border-bottom: 1px solid var(--border); }
+        .data-table thead tr { background: var(--surface-subtle); }
+        .data-table th { padding: 11px 16px; font-size: 11px; font-weight: 600; color: var(--subtle); text-transform: uppercase; letter-spacing: 0.05em; text-align: left; border-bottom: 1px solid var(--border); }
+        .data-table td { padding: 13px 16px; font-size: 13.5px; color: var(--text); border-bottom: 1px solid var(--border); }
         .data-table tbody tr:last-child td { border-bottom: none; }
-        .data-table tbody tr:hover td { background: var(--bg); }
-        .data-table tbody tr { transition: background 0.1s; }
+        .data-table tbody tr:hover td { background: #FAF9F6; }
+        .data-table tbody tr { transition: background 0.12s; }
 
         /* ── Modal ── */
         .modal-overlay {
             position: fixed; inset: 0; z-index: 50;
-            background: rgba(15, 23, 42, 0.5);
+            background: rgba(28, 27, 24, 0.42);
             backdrop-filter: blur(4px);
             display: flex; align-items: center; justify-content: center;
             padding: 16px; overflow-y: auto;
         }
         .modal-box {
             background: var(--surface);
-            border-radius: 18px;
-            box-shadow: 0 24px 64px rgba(15, 23, 42, 0.16);
+            border-radius: 14px;
+            box-shadow: 0 24px 64px rgba(28, 27, 24, 0.18);
             border: 1px solid var(--border);
             width: 100%;
-            animation: modalIn 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+            animation: modalIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
         }
         @keyframes modalIn {
-            from { opacity: 0; transform: translateY(10px) scale(0.98); }
+            from { opacity: 0; transform: translateY(10px) scale(0.985); }
             to { opacity: 1; transform: translateY(0) scale(1); }
         }
         @keyframes sectionIn {
@@ -313,11 +320,11 @@
             to { opacity: 1; transform: translateY(0); }
         }
         .section-animate {
-            animation: sectionIn 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+            animation: sectionIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
         }
         @keyframes selectPop {
-            0% { transform: scale(0.94); }
-            55% { transform: scale(1.04); }
+            0% { transform: scale(0.95); }
+            55% { transform: scale(1.03); }
             100% { transform: scale(1); }
         }
         @media (prefers-reduced-motion: reduce) {
@@ -325,29 +332,29 @@
             *, *::before, *::after { transition-duration: 0.01ms !important; }
         }
         .modal-header {
-            padding: 20px 24px 16px;
+            padding: 18px 22px 14px;
             border-bottom: 1px solid var(--border);
             display: flex; align-items: center; justify-content: space-between;
         }
-        .modal-title { font-family: 'Be Vietnam Pro', sans-serif; font-size: 18px; font-weight: 700; color: var(--text); }
-        .modal-body { padding: 24px; }
-        .modal-footer { padding: 16px 24px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 10px; }
+        .modal-title { font-family: 'Be Vietnam Pro', sans-serif; font-size: 16.5px; font-weight: 700; color: var(--text); }
+        .modal-body { padding: 20px 22px; }
+        .modal-footer { padding: 14px 22px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 10px; }
 
         /* ── Rank card ── */
         .rank-row {
             display: flex; align-items: center; justify-content: space-between;
             padding: 10px 12px;
-            border-radius: 10px;
+            border-radius: 8px;
             background: var(--bg);
             border: 1px solid var(--border);
             transition: background 0.15s;
         }
-        .rank-row:hover { background: #f1f5f9; }
+        .rank-row:hover { background: var(--primary-light); }
 
         /* ── Loading spinner ── */
         .spinner {
-            width: 40px; height: 40px;
-            border: 3px solid #e2e8f0;
+            width: 36px; height: 36px;
+            border: 2.5px solid var(--border);
             border-top-color: var(--primary);
             border-radius: 50%;
             animation: spin 0.7s linear infinite;
@@ -357,43 +364,43 @@
         /* ── Answer button ── */
         .ans-btn {
             padding: 8px 0;
-            border-radius: 10px;
+            border-radius: 8px;
             font-size: 13px;
-            font-weight: 700;
-            border: 1.5px solid var(--border);
+            font-weight: 600;
+            border: 1px solid var(--border-strong);
             background: #fff;
             color: var(--subtle);
             cursor: pointer;
             transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease, transform 0.12s ease;
             text-align: center;
         }
-        .ans-btn:hover { border-color: var(--primary); color: var(--primary-text); background: var(--primary-light); }
-        .ans-btn:active { transform: scale(0.95); }
+        .ans-btn:hover { border-color: var(--primary); color: var(--text); background: var(--primary-light); }
+        .ans-btn:active { transform: scale(0.96); }
         .ans-btn.selected {
             border-color: var(--primary);
             background: var(--primary);
             color: var(--primary-ink);
-            box-shadow: 0 2px 8px -2px rgba(133, 206, 209, 0.7);
-            animation: selectPop 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+            box-shadow: 0 2px 6px -2px rgba(28, 27, 24, 0.35);
+            animation: selectPop 0.2s cubic-bezier(0.16, 1, 0.3, 1);
         }
 
         /* ── Timer ── */
         .timer-box {
             display: flex; align-items: center; gap: 8px;
-            background: #fffbeb;
-            border: 1px solid #fde68a;
-            border-radius: 10px;
+            background: var(--warning-light);
+            border: 1px solid var(--warning-border);
+            border-radius: 8px;
             padding: 6px 14px;
             font-size: 13px;
             font-weight: 700;
-            color: #92400e;
+            color: #875615;
         }
-        .timer-box.urgent { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+        .timer-box.urgent { background: var(--danger-light); border-color: var(--danger-border); color: #8C2D26; }
 
         /* ── Header ── */
         .app-header {
-            height: 60px;
-            background: rgba(255,255,255,0.95);
+            height: 58px;
+            background: rgba(251, 250, 248, 0.92);
             backdrop-filter: blur(12px);
             border-bottom: 1px solid var(--border);
             display: flex;
@@ -406,24 +413,65 @@
         }
 
         .icon-wrap {
-            width: 44px; height: 44px;
-            border-radius: 12px;
+            width: 42px; height: 42px;
+            border-radius: 10px;
             display: flex; align-items: center; justify-content: center;
             flex-shrink: 0;
         }
 
         .att-select {
             width: 100%;
-            padding: 6px 8px;
-            border-radius: 8px;
+            padding: 6.5px 10px;
+            border-radius: 7px;
             font-size: 12px;
             font-weight: 600;
-            border: 1.5px solid var(--border);
+            border: 1px solid var(--border-strong);
             cursor: pointer;
             outline: none;
-            transition: border-color 0.15s;
+            transition: border-color 0.15s, box-shadow 0.15s;
         }
-        .att-select:focus { border-color: var(--primary); }
+        .att-select:focus { border-color: var(--primary); box-shadow: 0 0 0 2.5px rgba(35, 35, 32, 0.08); }
+
+        .att-pill-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 999px;
+            flex-shrink: 0;
+        }
+
+        /* ── VietQR Crop Card ── */
+        .vietqr-card {
+            background: #FFFFFF;
+            border: 1px solid #D6D3CB;
+            border-radius: 12px;
+            padding: 14px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        .vietqr-card-clean {
+            border-style: dashed;
+            border-color: #C8C4BA;
+        }
+        @media print {
+            body * { visibility: hidden !important; }
+            #vietqr-print-area, #vietqr-print-area * { visibility: visible !important; }
+            #vietqr-print-area {
+                position: fixed;
+                inset: 0;
+                background: #FFFFFF !important;
+                padding: 16px !important;
+                overflow: visible !important;
+                z-index: 99999;
+            }
+            .no-print { display: none !important; }
+            .vietqr-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                gap: 12px !important;
+            }
+        }
     </style>
 </head>
 <body x-data="classroomApp()" x-init="initData()">
@@ -449,9 +497,9 @@
          x-transition:enter="transition opacity ease-out duration-300"
          x-transition:leave="transition opacity ease-in duration-200"
          class="fixed inset-0 z-40 flex items-center justify-center p-4"
-         style="background: #f1f3f5">
+         style="background: #F4F2EC">
 
-        <div class="relative bg-white w-full max-w-md rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8">
+        <div class="relative bg-white w-full max-w-md rounded-2xl border border-[#E6E4DE] p-6 sm:p-8" style="box-shadow: 0 12px 40px -16px rgba(28,27,24,0.12)">
             <div class="flex flex-col items-center text-center mb-6">
                 <div class="w-12 h-12 rounded-xl flex items-center justify-center mb-3 shadow-xs" style="background:var(--primary);color:var(--primary-ink)">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
@@ -460,8 +508,8 @@
             </div>
 
             <div class="flex bg-slate-100 rounded-xl p-1 mb-6">
-                <button @click="authTab='login'" :class="authTab==='login'?'bg-white text-slate-900 shadow-xs font-semibold':'text-slate-500 font-medium'" class="flex-1 py-2 rounded-lg text-sm transition">Đăng nhập</button>
-                <button @click="authTab='register'" :class="authTab==='register'?'bg-white text-slate-900 shadow-xs font-semibold':'text-slate-500 font-medium'" class="flex-1 py-2 rounded-lg text-sm transition">Tạo tài khoản</button>
+                <button @click="authTab='login'" :class="authTab==='login'?'bg-white text-[#1C1B18] shadow-xs font-semibold':'text-[#8C8980] font-medium'" class="flex-1 py-2 rounded-lg text-sm transition">Đăng nhập</button>
+                <button @click="authTab='register'" :class="authTab==='register'?'bg-white text-[#1C1B18] shadow-xs font-semibold':'text-[#8C8980] font-medium'" class="flex-1 py-2 rounded-lg text-sm transition">Tạo tài khoản</button>
             </div>
 
             <div x-show="authError" class="flex items-center gap-2 p-3 bg-red-50 text-red-700 rounded-xl text-sm font-medium mb-4 border border-red-200">
@@ -535,32 +583,32 @@
                class="sidebar">
 
             <!-- Brand -->
-            <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
+            <div class="p-4 sm:p-5 border-b border-[#E6E4DE] flex items-center justify-between">
                 <div class="flex items-center gap-2.5">
                     <div class="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style="background:var(--primary);color:var(--primary-ink)">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
                     </div>
-                    <div class="font-display font-bold text-sm text-slate-900 leading-tight">LMS Portal</div>
+                    <div class="font-display font-bold text-sm text-[#1C1B18] leading-tight">LMS Portal</div>
                 </div>
                 <!-- Nút đóng sidebar trên mobile -->
-                <button @click="sidebarOpen=false" class="md:hidden p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100">
+                <button @click="sidebarOpen=false" class="md:hidden p-1.5 text-[#8C8980] hover:text-[#1C1B18] rounded-lg hover:bg-[#ECEAE4]">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                 </button>
             </div>
 
             <!-- TÀI KHOẢN NGƯỜI DÙNG Ở ĐẦU SIDEBAR (DỄ DÀNG ĐĂNG XUẤT TRÊN ĐIỆN THOẠI) -->
-            <div class="p-3 bg-slate-50 border-b border-slate-100">
-                <div class="flex items-center justify-between p-2 rounded-xl bg-white border border-slate-200 shadow-xs">
+            <div class="p-3 bg-[#F6F5F2] border-b border-[#E6E4DE]">
+                <div class="flex items-center justify-between p-2 rounded-lg bg-white border border-[#E6E4DE]">
                     <div class="flex items-center gap-2 min-w-0">
-                        <div class="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold flex-shrink-0"
-                             :style="role==='teacher' ? 'background:var(--primary);color:var(--primary-ink)' : 'background:#ECFDF5;color:#047857'"
+                        <div class="w-7 h-7 rounded-md flex items-center justify-center text-xs font-bold flex-shrink-0"
+                             :style="role==='teacher' ? 'background:var(--primary);color:var(--primary-ink)' : 'background:var(--success-light);color:#1F5C38'"
                              x-text="role==='teacher'?'GV':'HS'"></div>
                         <div class="min-w-0">
-                            <div class="text-xs font-semibold text-slate-900 truncate" x-text="currentUser?.full_name"></div>
-                            <div class="text-[11px] text-slate-400" x-text="role==='teacher'?'Giáo viên':'Học sinh'"></div>
+                            <div class="text-xs font-semibold text-[#1C1B18] truncate" x-text="currentUser?.full_name"></div>
+                            <div class="text-[11px] text-[#8C8980]" x-text="role==='teacher'?'Giáo viên':'Học sinh'"></div>
                         </div>
                     </div>
-                    <button @click="logout()" class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold flex items-center gap-1 transition flex-shrink-0" title="Đăng xuất">
+                    <button @click="logout()" class="px-2 py-1 rounded-md bg-[#FBEDEC] hover:bg-[#F6DCDA] text-[#8C2D26] text-xs font-semibold flex items-center gap-1 transition flex-shrink-0" title="Đăng xuất">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
                         <span>Đăng xuất</span>
                     </button>
@@ -618,7 +666,7 @@
         <div class="flex-1 flex flex-col min-w-0 overflow-y-auto">
 
             <!-- Header -->
-            <header class="app-header px-3 sm:px-6 py-2.5 sm:py-3 bg-white border-b border-slate-200 sticky top-0 z-20 flex items-center justify-between gap-2">
+            <header class="app-header px-3 sm:px-6 py-2.5 sm:py-3 border-b border-[#E6E4DE] sticky top-0 z-20 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 sm:gap-3 min-w-0">
                     <button @click="sidebarOpen=!sidebarOpen" class="btn-ghost p-1.5" title="Mở menu danh mục">
                         <svg class="w-5 h-5 text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
@@ -738,7 +786,7 @@
 
                             <!-- Nút quay lại danh sách trên mobile -->
                             <div class="lg:hidden" x-show="activeLesson">
-                                <button @click="mobileLessonView = 'list'" class="btn-secondary py-2 px-3 text-xs flex items-center gap-2 w-full justify-center bg-white shadow-sm border-blue-200 text-blue-700 font-semibold hover:bg-blue-50">
+                                <button @click="mobileLessonView = 'list'" class="btn-secondary py-2 px-3 text-xs flex items-center gap-2 w-full justify-center bg-white shadow-sm border-[#D6D3CB] text-[#1C1B18] font-semibold hover:bg-[#ECEAE4]">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
                                     <span>← Quay lại danh sách bài học</span>
                                 </button>
@@ -751,7 +799,7 @@
                                         <div class="flex items-center gap-2 mb-1.5">
                                             <span class="badge badge-blue text-xs uppercase tracking-wide font-bold" x-text="activeLesson?.chapter || 'Chương 1'"></span>
                                             <span class="text-xs text-slate-500 font-medium flex items-center gap-1" x-show="activeLesson?.lesson_date">
-                                                <svg class="w-3.5 h-3.5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                                <svg class="w-3.5 h-3.5 text-[#57554F]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
                                                 <span x-text="'Ngày học: ' + formatFullDateDisplay(activeLesson?.lesson_date)"></span>
                                             </span>
                                         </div>
@@ -820,7 +868,7 @@
 
                                     <template x-if="!activeLesson || (!activeLesson.lesson_video_id && !activeLesson.lesson_video_url)">
                                         <div class="p-8 sm:p-12 text-center rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/50 space-y-3">
-                                            <div class="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto">
+                                            <div class="w-14 h-14 rounded-2xl bg-[#F2F0EA] text-[#393832] flex items-center justify-center mx-auto">
                                                 <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                                             </div>
                                             <h3 class="font-display font-bold text-base text-slate-800">Chưa có video bài học</h3>
@@ -929,7 +977,7 @@
 
                             <!-- Khi chưa chọn bài học nào -->
                             <div class="card p-8 sm:p-12 text-center" x-show="!activeLesson">
-                                <div class="w-16 h-16 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-4">
+                                <div class="w-16 h-16 rounded-2xl bg-[#F2F0EA] text-[#393832] flex items-center justify-center mx-auto mb-4">
                                     <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
                                 </div>
                                 <h3 class="font-display font-bold text-lg text-slate-900 mb-1">Vui lòng chọn bài học</h3>
@@ -1031,21 +1079,21 @@
                             <!-- HW Ranking -->
                             <div class="card p-5 space-y-3">
                                 <div class="flex items-center gap-2 pb-3 border-b border-slate-100">
-                                    <div class="w-7 h-7 rounded-lg flex items-center justify-center" style="background:#eff6ff">
-                                        <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                                    <div class="w-7 h-7 rounded-lg flex items-center justify-center" style="background:var(--primary-light)">
+                                        <svg class="w-4 h-4 text-[#232320]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                                     </div>
-                                    <h3 class="font-display font-bold text-sm text-slate-800">Bài tập về nhà</h3>
+                                    <h3 class="font-display font-bold text-sm text-[#1C1B18]">Bài tập về nhà</h3>
                                 </div>
                                 <div class="space-y-2">
                                     <template x-for="(st, index) in dashboardStats.hwRankings" :key="st.name">
                                         <div class="rank-row">
                                             <div class="flex items-center gap-2.5 min-w-0">
                                                 <span class="w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center flex-shrink-0"
-                                                      :class="index===0?'bg-amber-400 text-white':index===1?'bg-slate-400 text-white':index===2?'bg-amber-700 text-white':'bg-slate-100 text-slate-500'"
+                                                      :class="index===0?'bg-[#9A5B32] text-white':index===1?'bg-[#57554F] text-white':index===2?'bg-[#C0A080] text-white':'bg-[#ECEAE4] text-[#57554F]'"
                                                       x-text="index+1"></span>
-                                                <span class="text-sm font-semibold text-slate-800 truncate" x-text="st.name"></span>
+                                                <span class="text-sm font-semibold text-[#1C1B18] truncate" x-text="st.name"></span>
                                             </div>
-                                            <span class="text-sm font-bold text-blue-600 font-mono flex-shrink-0" x-text="st.avg + 'đ'"></span>
+                                            <span class="text-sm font-bold text-[#1C1B18] font-mono flex-shrink-0" x-text="st.avg + 'đ'"></span>
                                         </div>
                                     </template>
                                     <div x-show="dashboardStats.hwRankings.length===0" class="text-center py-4 text-sm text-slate-400">Chưa có dữ liệu</div>
@@ -1103,19 +1151,71 @@
                 </section>
 
                 <!-- ═══════════════════════════════ 2. ĐIỂM DANH ═══════════════════════════════ -->
-                <section x-show="activeTab==='attendance'" class="space-y-5">
-                    <div class="card">
-                        <!-- Header -->
-                        <div class="flex flex-wrap justify-between items-center gap-3 sm:gap-4 p-4 sm:p-6 border-b border-slate-100">
+                <section x-show="activeTab==='attendance'" class="section-animate space-y-4">
+                    <!-- Summary KPI Strip -->
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                        <div class="stat-card py-3.5 px-4 flex items-center justify-between">
                             <div>
-                                <h2 class="font-display font-bold text-base sm:text-lg text-slate-900">Điểm danh lớp học</h2>
+                                <div class="text-[11px] font-semibold uppercase tracking-wider text-[#8C8980]">Sĩ số lớp</div>
+                                <div class="font-mono font-semibold text-2xl text-[#1C1B18] mt-0.5 tabular-nums" x-text="students.length"></div>
                             </div>
-                            <div class="flex flex-wrap gap-3 items-center">
+                            <div class="w-9 h-9 rounded-lg bg-[#F2F0EA] text-[#57554F] flex items-center justify-center">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+                            </div>
+                        </div>
+                        <div class="stat-card py-3.5 px-4 flex items-center justify-between">
+                            <div>
+                                <div class="text-[11px] font-semibold uppercase tracking-wider text-[#8C8980]">Số buổi hiển thị</div>
+                                <div class="font-mono font-semibold text-2xl text-[#1C1B18] mt-0.5 tabular-nums" x-text="filteredAttendanceDates().length"></div>
+                            </div>
+                            <div class="w-9 h-9 rounded-lg bg-[#F2F0EA] text-[#57554F] flex items-center justify-center">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                            </div>
+                        </div>
+                        <div class="stat-card py-3.5 px-4 flex items-center justify-between">
+                            <div>
+                                <div class="text-[11px] font-semibold uppercase tracking-wider text-[#8C8980]">Chuyên cần TB</div>
+                                <div class="font-mono font-semibold text-2xl text-[#1F5C38] mt-0.5 tabular-nums" x-text="getAttendanceSummary().rate + '%'"></div>
+                            </div>
+                            <div class="w-9 h-9 rounded-lg bg-[#EEF6F0] text-[#2D8A53] flex items-center justify-center">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            </div>
+                        </div>
+                        <div class="stat-card py-3.5 px-4 flex items-center justify-between">
+                            <div>
+                                <div class="text-[11px] font-semibold uppercase tracking-wider text-[#8C8980]">Tổng lượt có mặt</div>
+                                <div class="font-mono font-semibold text-2xl text-[#1C1B18] mt-0.5 tabular-nums">
+                                    <span x-text="getAttendanceSummary().present"></span>
+                                    <span class="text-sm font-normal text-[#8C8980]" x-text="'/ ' + getAttendanceSummary().totalCells"></span>
+                                </div>
+                            </div>
+                            <div class="flex flex-col items-end gap-1 text-[10.5px] font-semibold">
+                                <span class="text-[#875615] bg-[#FBF4E6] px-1.5 py-0.5 rounded" x-text="getAttendanceSummary().excused + ' phép'"></span>
+                                <span class="text-[#8C2D26] bg-[#FBEDEC] px-1.5 py-0.5 rounded" x-text="getAttendanceSummary().unexcused + ' KP'"></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card overflow-hidden">
+                        <!-- Header & Toolbar -->
+                        <div class="flex flex-wrap justify-between items-center gap-3 p-4 sm:p-5 border-b border-[#E6E4DE]">
+                            <div class="flex items-center gap-3 flex-wrap">
+                                <div>
+                                    <h2 class="font-display font-bold text-base sm:text-lg text-[#1C1B18]">Điểm danh lớp học</h2>
+                                    <div class="flex items-center gap-3 mt-1 text-[11.5px] text-[#57554F] flex-wrap">
+                                        <span class="inline-flex items-center gap-1.5"><span class="att-pill-dot" style="background:#2D8A53"></span>Có mặt</span>
+                                        <span class="inline-flex items-center gap-1.5"><span class="att-pill-dot" style="background:#C08220"></span>Vắng phép</span>
+                                        <span class="inline-flex items-center gap-1.5"><span class="att-pill-dot" style="background:#C2453B"></span>Không phép</span>
+                                        <span class="inline-flex items-center gap-1.5"><span class="att-pill-dot" style="background:#C4C2B8"></span>Chưa nhập</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="flex flex-wrap gap-2.5 items-center">
                                 <!-- Month filter -->
-                                <div class="flex items-center gap-2 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
-                                    <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
-                                    <span class="text-sm font-semibold text-slate-600">Tháng:</span>
-                                    <select x-model="selectedAttendanceMonth" class="bg-transparent border-none text-sm font-semibold text-slate-800 focus:outline-none cursor-pointer">
+                                <div class="flex items-center gap-2 bg-[#F6F5F2] px-3 py-1.5 rounded-lg border border-[#D6D3CB]">
+                                    <svg class="w-4 h-4 text-[#8C8980]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
+                                    <span class="text-xs font-semibold text-[#57554F]">Tháng:</span>
+                                    <select x-model="selectedAttendanceMonth" class="bg-transparent border-none text-xs sm:text-sm font-semibold text-[#1C1B18] focus:outline-none cursor-pointer">
                                         <option value="Tất cả">Tất cả các tháng</option>
                                         <template x-for="m in getAttendanceMonths()" :key="m">
                                             <option :value="m" x-text="'Tháng ' + formatMonthDisplay(m)"></option>
@@ -1123,10 +1223,15 @@
                                     </select>
                                 </div>
                                 <!-- Add date -->
-                                <div x-show="role==='teacher'" class="flex items-center gap-2 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
-                                    <input type="date" x-model="newAttendanceDate" class="bg-transparent border-none text-sm text-slate-700 focus:outline-none cursor-pointer">
-                                    <button @click="addAttendanceDate()" class="btn-primary py-1.5 px-3 text-sm">+ Thêm ngày học</button>
+                                <div x-show="role==='teacher'" class="flex items-center gap-1.5 bg-[#F6F5F2] px-2.5 py-1 rounded-lg border border-[#D6D3CB]">
+                                    <input type="date" x-model="newAttendanceDate" class="bg-transparent border-none text-xs sm:text-sm text-[#1C1B18] focus:outline-none cursor-pointer">
+                                    <button @click="addAttendanceDate()" class="btn-secondary py-1.5 px-2.5 text-xs font-semibold">+ Thêm ngày</button>
                                 </div>
+                                <!-- Batch VietQR Button -->
+                                <button x-show="role==='teacher'" @click="openVietQRModal()" class="btn-primary py-2 px-3.5 text-xs sm:text-sm" title="Xuất mã VietQR hàng loạt dựa trên số buổi học">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/></svg>
+                                    Xuất VietQR hàng loạt
+                                </button>
                             </div>
                         </div>
 
@@ -1134,39 +1239,53 @@
                         <div class="overflow-x-auto">
                             <table class="w-full border-collapse min-w-max text-sm">
                                 <thead>
-                                    <tr style="background:#1e293b">
-                                        <th class="p-3 text-center text-xs font-bold text-slate-300 border-r border-slate-700 w-12">STT</th>
-                                        <th class="p-3 text-left text-xs font-bold text-slate-200 border-r border-slate-700 min-w-[200px]">Họ và tên học sinh</th>
+                                    <tr class="bg-[#F2F0EA] border-b border-[#D6D3CB]">
+                                        <th class="p-3 text-center text-[11px] font-semibold uppercase tracking-wider text-[#57554F] border-r border-[#E6E4DE] w-12">STT</th>
+                                        <th class="p-3 text-left text-[11px] font-semibold uppercase tracking-wider text-[#57554F] border-r border-[#E6E4DE] min-w-[230px]">Học sinh</th>
                                         <template x-for="d in filteredAttendanceDates()" :key="d">
-                                            <th class="p-3 text-center text-xs border-r border-slate-700 min-w-[140px]">
-                                                <div class="flex items-center justify-center gap-1">
-                                                    <span x-text="formatDateDisplay(d)" class="font-bold text-slate-200"></span>
-                                                    <button x-show="role==='teacher'" @click="deleteAttendanceDate(d)" class="text-slate-500 hover:text-red-400 p-0.5 rounded transition" title="Xóa ngày học">
-                                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                                            <th class="p-3 text-center text-xs border-r border-[#E6E4DE] min-w-[152px]">
+                                                <div class="flex items-center justify-center gap-1.5">
+                                                    <span x-text="formatDateDisplay(d)" class="font-mono font-semibold text-[#1C1B18]"></span>
+                                                    <button x-show="role==='teacher'" @click="deleteAttendanceDate(d)" class="text-[#8C8980] hover:text-[#C2453B] p-0.5 rounded transition" title="Xóa ngày học">
+                                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                                                     </button>
                                                 </div>
-                                                <div class="text-[10px] text-slate-400 font-normal mt-0.5">Điểm danh</div>
+                                                <div class="text-[10px] text-[#8C8980] font-medium mt-0.5" x-text="'Có mặt: ' + getDatePresentCount(d) + '/' + students.length"></div>
                                             </th>
                                         </template>
+                                        <th class="p-3 text-center text-[11px] font-semibold uppercase tracking-wider text-[#57554F] min-w-[148px]">Chuyên cần</th>
                                     </tr>
                                 </thead>
-                                <tbody class="divide-y divide-slate-100">
+                                <tbody class="divide-y divide-[#ECEAE4]">
                                     <template x-for="(s, index) in students" :key="s.id">
-                                        <tr class="hover:bg-slate-50 transition-colors">
-                                            <td class="p-3 text-center text-slate-400 font-mono text-xs border-r border-slate-100" x-text="index+1"></td>
-                                            <td class="p-3 font-semibold text-slate-800 border-r border-slate-100" x-text="s.full_name"></td>
+                                        <tr class="hover:bg-[#FAF9F6] transition-colors group">
+                                            <td class="p-3 text-center text-[#8C8980] font-mono text-xs border-r border-[#ECEAE4]" x-text="index+1"></td>
+                                            <td class="p-3 border-r border-[#ECEAE4]">
+                                                <div class="flex items-center gap-2.5">
+                                                    <div class="w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-bold flex-shrink-0 bg-[#ECEAE4] text-[#393832]"
+                                                         x-text="getStudentInitials(s.full_name)"></div>
+                                                    <div class="min-w-0">
+                                                        <div class="font-semibold text-[#1C1B18] leading-tight truncate" x-text="s.full_name"></div>
+                                                        <div class="text-[11px] font-mono text-[#8C8980] mt-0.5" x-text="s.student_code"></div>
+                                                    </div>
+                                                </div>
+                                            </td>
                                             <template x-for="d in filteredAttendanceDates()" :key="d">
-                                                <td class="p-2 text-center border-r border-slate-100">
+                                                <td class="p-2 text-center border-r border-[#ECEAE4]">
                                                     <template x-if="role==='teacher'">
-                                                        <select :value="getAttendanceStatus(s.id, d)"
-                                                                @change="updateAttendance(s.id, d, $event.target.value)"
-                                                                :class="getStatusColorClass(getAttendanceStatus(s.id, d))"
-                                                                class="att-select w-full text-center">
-                                                            <option value="">-- Chưa nhập --</option>
-                                                            <option value="Có mặt">Có mặt</option>
-                                                            <option value="Vắng phép">Vắng phép</option>
-                                                            <option value="Vắng không phép">Vắng không phép</option>
-                                                        </select>
+                                                        <div class="relative flex items-center">
+                                                            <span class="att-pill-dot absolute left-2.5 pointer-events-none"
+                                                                  :style="getStatusDotStyle(getAttendanceStatus(s.id, d))"></span>
+                                                            <select :value="getAttendanceStatus(s.id, d)"
+                                                                    @change="updateAttendance(s.id, d, $event.target.value)"
+                                                                    :class="getStatusColorClass(getAttendanceStatus(s.id, d))"
+                                                                    class="att-select w-full text-center pl-6">
+                                                                <option value="">-- Chưa nhập --</option>
+                                                                <option value="Có mặt">Có mặt</option>
+                                                                <option value="Vắng phép">Vắng phép</option>
+                                                                <option value="Vắng không phép">Vắng không phép</option>
+                                                            </select>
+                                                        </div>
                                                     </template>
                                                     <template x-if="role==='student'">
                                                         <span :class="getStatusBadgeClass(getAttendanceStatus(s.id, d))"
@@ -1175,12 +1294,41 @@
                                                     </template>
                                                 </td>
                                             </template>
+                                            <!-- Session Count Summary -->
+                                            <td class="p-2.5 px-3">
+                                                <div class="flex flex-col gap-1 min-w-[120px]">
+                                                    <div class="flex items-center justify-between text-xs">
+                                                        <span class="font-mono font-semibold text-[#1C1B18]"
+                                                              x-text="getStudentPresentCount(s.id) + '/' + filteredAttendanceDates().length + ' buổi'"></span>
+                                                        <span class="font-mono text-[11px] font-semibold"
+                                                              :class="getStudentAttendancePct(s.id) >= 80 ? 'text-[#1F5C38]' : (getStudentAttendancePct(s.id) >= 50 ? 'text-[#875615]' : 'text-[#8C2D26]')"
+                                                              x-text="getStudentAttendancePct(s.id) + '%'"></span>
+                                                    </div>
+                                                    <div class="w-full h-1.5 rounded-full bg-[#ECEAE4] overflow-hidden">
+                                                        <div class="h-full rounded-full transition-all duration-300"
+                                                             :style="'width:' + getStudentAttendancePct(s.id) + '%; background:' + (getStudentAttendancePct(s.id) >= 80 ? '#2D8A53' : (getStudentAttendancePct(s.id) >= 50 ? '#C08220' : '#C2453B'))"></div>
+                                                    </div>
+                                                </div>
+                                            </td>
                                         </tr>
                                     </template>
                                     <tr x-show="students.length===0">
-                                        <td colspan="99" class="p-8 text-center text-sm text-slate-400">Chưa có học sinh nào trong danh sách</td>
+                                        <td colspan="99" class="p-8 text-center text-sm text-[#8C8980]">Chưa có học sinh nào trong danh sách</td>
                                     </tr>
                                 </tbody>
+                                <tfoot x-show="students.length > 0 && filteredAttendanceDates().length > 0">
+                                    <tr class="bg-[#F6F5F2] border-t border-[#D6D3CB]">
+                                        <td colspan="2" class="p-2.5 px-3 text-xs font-semibold text-[#57554F] border-r border-[#E6E4DE]">Tổng có mặt mỗi buổi</td>
+                                        <template x-for="d in filteredAttendanceDates()" :key="'sum-' + d">
+                                            <td class="p-2.5 text-center border-r border-[#E6E4DE]">
+                                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-mono font-semibold bg-[#EEF6F0] text-[#1F5C38] border border-[#BDDAC6]"
+                                                      x-text="getDatePresentCount(d) + '/' + students.length"></span>
+                                            </td>
+                                        </template>
+                                        <td class="p-2.5 text-center text-xs font-mono font-semibold text-[#1C1B18]"
+                                            x-text="getAttendanceSummary().rate + '% TB'"></td>
+                                    </tr>
+                                </tfoot>
                             </table>
                         </div>
                     </div>
@@ -1200,7 +1348,7 @@
                                     <span>Lọc hạn:</span>
                                 </div>
                                 <input type="month" x-model="selectedAssignmentMonth" class="bg-transparent border-none text-xs sm:text-sm text-slate-700 focus:outline-none">
-                                <button x-show="selectedAssignmentMonth" @click="selectedAssignmentMonth=''" class="text-xs text-blue-600 font-semibold hover:underline">Xóa lọc</button>
+                                <button x-show="selectedAssignmentMonth" @click="selectedAssignmentMonth=''" class="text-xs text-[#1C1B18] font-semibold hover:underline">Xóa lọc</button>
                             </div>
                             <button x-show="role==='teacher'" @click="openCreateAssignmentModal()" class="btn-primary justify-center py-2 sm:py-2.5 text-xs sm:text-sm">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
@@ -1248,7 +1396,7 @@
                                         </button>
                                     </div>
                                     <div x-show="role==='teacher'" class="flex items-center justify-end gap-1 pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-100">
-                                        <button @click="openEditAssignmentModal(a)" class="btn-ghost text-slate-500 hover:text-blue-600 hover:bg-blue-50 p-1.5" title="Sửa bài tập">
+                                        <button @click="openEditAssignmentModal(a)" class="btn-ghost text-slate-500 hover:text-[#1C1B18] hover:bg-[#F2F0EA] p-1.5" title="Sửa bài tập">
                                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                                         </button>
                                         <button @click="deleteAssignment(a.id)" class="btn-ghost text-slate-500 hover:text-red-600 hover:bg-red-50 p-1.5" title="Xóa bài tập">
@@ -1314,7 +1462,7 @@
                                         </button>
                                     </div>
                                     <div x-show="role==='teacher'" class="flex items-center justify-end gap-1 pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-100">
-                                        <button @click="openEditExamModal(ex)" class="btn-ghost text-slate-500 hover:text-blue-600 hover:bg-blue-50 p-1.5" title="Sửa đề thi">
+                                        <button @click="openEditExamModal(ex)" class="btn-ghost text-slate-500 hover:text-[#1C1B18] hover:bg-[#F2F0EA] p-1.5" title="Sửa đề thi">
                                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                                         </button>
                                         <button @click="deleteExam(ex.id)" class="btn-ghost text-slate-500 hover:text-red-600 hover:bg-red-50 p-1.5" title="Xóa đề thi">
@@ -1331,13 +1479,18 @@
                 </section>
 
                 <!-- ═══════════════════════════════ 5. QUẢN LÝ HỌC SINH (GV) ═══════════════════════════════ -->
-                <section x-show="activeTab==='students' && role==='teacher'" class="space-y-5">
+                <section x-show="activeTab==='students' && role==='teacher'" class="section-animate space-y-4">
                     <div class="card p-5">
-                        <h3 class="font-display font-bold text-base text-slate-900 mb-4">Thêm Học Sinh Mới Vào Danh Sách</h3>
-                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-                            <input type="text" x-model="newStudent.student_code" placeholder="Mã học sinh (vd: HS001)..." class="form-input">
-                            <input type="text" x-model="newStudent.full_name" placeholder="Họ và tên..." class="form-input">
-                            <button @click="addStudent()" class="btn-primary">
+                        <div class="flex items-center justify-between mb-4">
+                            <div>
+                                <h3 class="font-display font-bold text-base text-[#1C1B18]">Thêm Học Sinh Mới Vào Danh Sách</h3>
+                                <p class="text-xs text-[#8C8980] mt-0.5">Mã học sinh và họ tên sẽ tự động đồng bộ sang bảng điểm danh và xuất VietQR.</p>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+                            <input type="text" x-model="newStudent.student_code" @keyup.enter="addStudent()" placeholder="Mã học sinh (vd: 0005)..." class="form-input md:col-span-3 font-mono">
+                            <input type="text" x-model="newStudent.full_name" @keyup.enter="addStudent()" placeholder="Họ và tên học sinh..." class="form-input md:col-span-6">
+                            <button @click="addStudent()" class="btn-primary justify-center md:col-span-3">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
                                 Thêm học sinh
                             </button>
@@ -1345,29 +1498,35 @@
                     </div>
 
                     <div class="card overflow-hidden">
-                        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
-                            <h3 class="font-display font-bold text-base text-slate-900">Danh sách học sinh trong lớp</h3>
-                            <span class="badge badge-blue" x-text="students.length + ' học sinh'"></span>
+                        <div class="p-4 sm:px-5 border-b border-[#E6E4DE] flex items-center justify-between">
+                            <h3 class="font-display font-bold text-base text-[#1C1B18]">Danh sách học sinh trong lớp</h3>
+                            <span class="badge badge-blue font-mono" x-text="students.length + ' học sinh'"></span>
                         </div>
                         <div class="overflow-x-auto">
                             <table class="data-table">
                                 <thead>
                                     <tr>
-                                        <th>Mã HS</th>
+                                        <th class="w-28">Mã HS</th>
                                         <th>Họ và Tên</th>
-                                        <th class="text-right">Thao tác</th>
+                                        <th class="text-right w-32">Thao tác</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     <template x-for="s in students" :key="s.id">
                                         <tr>
-                                            <td><code class="bg-slate-100 px-2 py-0.5 rounded text-xs font-mono text-slate-600" x-text="s.student_code"></code></td>
-                                            <td class="font-semibold text-slate-800" x-text="s.full_name"></td>
+                                            <td><code class="bg-[#F2F0EA] border border-[#E6E4DE] px-2.5 py-0.5 rounded-md text-xs font-mono font-medium text-[#393832]" x-text="s.student_code"></code></td>
+                                            <td>
+                                                <div class="flex items-center gap-2.5">
+                                                    <div class="w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-bold flex-shrink-0 bg-[#ECEAE4] text-[#393832]"
+                                                         x-text="getStudentInitials(s.full_name)"></div>
+                                                    <span class="font-semibold text-[#1C1B18]" x-text="s.full_name"></span>
+                                                </div>
+                                            </td>
                                             <td class="text-right"><button @click="deleteStudent(s.id)" class="btn-danger">Xóa</button></td>
                                         </tr>
                                     </template>
                                     <tr x-show="students.length===0">
-                                        <td colspan="3" class="text-center py-8 text-sm text-slate-400">Chưa có học sinh nào</td>
+                                        <td colspan="3" class="text-center py-8 text-sm text-[#8C8980]">Chưa có học sinh nào</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -1376,6 +1535,133 @@
                 </section>
 
             </main>
+        </div>
+    </div>
+
+    <!-- ══════════════════════════ MODAL: XUẤT MÃ VIETQR HÀNG LOẠT ══════════════════════════ -->
+    <div x-show="vietqrModalOpen" x-cloak class="modal-overlay" @keydown.escape.window="vietqrModalOpen=false">
+        <div class="modal-box max-w-5xl my-6 flex flex-col max-h-[92vh]">
+            <!-- Header -->
+            <div class="modal-header no-print">
+                <div>
+                    <h3 class="modal-title flex items-center gap-2">
+                        <span>Xuất mã VietQR học phí hàng loạt</span>
+                        <span class="badge badge-blue font-mono text-[11px]" x-text="getVietQRStudents().length + ' mã'"></span>
+                    </h3>
+                    <p class="text-xs text-[#8C8980] mt-0.5">
+                        TPBank · STK <span class="font-mono font-semibold text-[#1C1B18]">88805092006</span> · <span class="font-semibold text-[#1C1B18]">NGUYEN QUANG HUNG</span>
+                    </p>
+                </div>
+                <button @click="vietqrModalOpen=false" class="btn-ghost" title="Đóng">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <!-- Config Bar -->
+            <div class="px-5 py-4 bg-[#F6F5F2] border-b border-[#E6E4DE] no-print space-y-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div>
+                        <label class="form-label">Tháng tính buổi học</label>
+                        <select x-model="vietqrConfig.month" class="form-input py-2 text-xs font-semibold">
+                            <option value="Tất cả">Tất cả buổi hiển thị</option>
+                            <template x-for="m in getAttendanceMonths()" :key="'qr-m-' + m">
+                                <option :value="m" x-text="'Tháng ' + formatMonthDisplay(m)"></option>
+                            </template>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label">Học phí / buổi (VNĐ, tùy chọn)</label>
+                        <input type="number" min="0" step="10000" x-model.number="vietqrConfig.feePerSession" @input="saveVietQRConfig()" placeholder="Để 0 nếu không khóa số tiền" class="form-input py-2 text-xs font-mono">
+                    </div>
+                    <div>
+                        <label class="form-label">Mẫu nội dung chuyển khoản</label>
+                        <input type="text" x-model="vietqrConfig.memoSuffix" @input="saveVietQRConfig()" placeholder="CK HP HSA T{thang}" class="form-input py-2 text-xs font-mono">
+                    </div>
+                    <div class="flex flex-col justify-end gap-1.5">
+                        <label class="flex items-center gap-2 text-xs font-medium text-[#1C1B18] cursor-pointer select-none">
+                            <input type="checkbox" x-model="vietqrConfig.onlyWithSessions" class="rounded border-[#C4C2B8]">
+                            Chỉ hiện HS có đi học (&gt; 0 buổi)
+                        </label>
+                        <label class="flex items-center gap-2 text-xs font-medium text-[#1C1B18] cursor-pointer select-none">
+                            <input type="checkbox" x-model="vietqrConfig.cleanCropMode" class="rounded border-[#C4C2B8]">
+                            Chế độ cắt ảnh gọn (ẩn nút)
+                        </label>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#E6E4DE]/70">
+                    <div class="text-[11.5px] text-[#57554F]">
+                        Xem trước nội dung CK:
+                        <code class="ml-1 px-2 py-0.5 rounded bg-white border border-[#D6D3CB] font-mono font-semibold text-[#1C1B18]"
+                              x-text="students.length > 0 ? getVietQRMemo(students[0].full_name) : 'HA VIET DUNG CK HP HSA T10'"></code>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button @click="window.print()" class="btn-secondary py-1.5 px-3 text-xs">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                            In / Lưu PDF
+                        </button>
+                        <button @click="downloadAllVietQRCards()" :disabled="vietqrDownloadingAll || getVietQRStudents().length===0" class="btn-primary py-1.5 px-3 text-xs disabled:opacity-50">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                            <span x-text="vietqrDownloadingAll ? 'Đang tải...' : 'Tải tất cả PNG'"></span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Cards Grid (Clean & Easy to Crop) -->
+            <div id="vietqr-print-area" class="p-5 overflow-y-auto flex-1 bg-[#FAF9F6]">
+                <div x-show="getVietQRStudents().length === 0" class="py-12 text-center text-sm text-[#8C8980]">
+                    Không có học sinh nào phù hợp với bộ lọc hiện tại.
+                </div>
+                <div class="vietqr-grid grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <template x-for="s in getVietQRStudents()" :key="'qr-card-' + s.id">
+                        <div class="vietqr-card" :class="vietqrConfig.cleanCropMode ? 'vietqr-card-clean' : ''">
+                            <!-- QR Image -->
+                            <div class="w-[136px] h-[136px] flex-shrink-0 rounded-lg border border-[#E6E4DE] bg-white p-1.5 flex items-center justify-center">
+                                <img :src="getVietQRUrl(s)"
+                                     :alt="'VietQR ' + s.full_name"
+                                     class="w-full h-full object-contain"
+                                     loading="lazy"
+                                     crossorigin="anonymous">
+                            </div>
+
+                            <!-- Banner Bên Cạnh -->
+                            <div class="flex-1 min-w-0 flex flex-col justify-between self-stretch py-0.5">
+                                <div>
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-[10.5px] font-semibold uppercase tracking-wider text-[#8C8980]">
+                                            TPBank · <span class="font-mono text-[#57554F]">88805092006</span>
+                                        </span>
+                                        <span class="text-[10.5px] font-mono text-[#8C8980]" x-text="getVietQRMonthLabel()"></span>
+                                    </div>
+                                    <div class="text-[17px] font-bold text-[#1C1B18] leading-snug mt-1 truncate" x-text="s.full_name"></div>
+
+                                    <!-- Số buổi học nổi bật -->
+                                    <div class="mt-2 inline-flex items-baseline gap-1.5 px-2.5 py-1 rounded-lg bg-[#F2F0EA] border border-[#E0DED7]">
+                                        <span class="font-mono font-bold text-lg text-[#1C1B18] leading-none" x-text="getStudentSessionsForMonth(s.id, vietqrConfig.month)"></span>
+                                        <span class="text-xs font-semibold text-[#57554F]">buổi học</span>
+                                    </div>
+
+                                    <div x-show="vietqrConfig.feePerSession > 0" class="mt-1.5 text-sm font-mono font-semibold text-[#1F5C38]"
+                                         x-text="formatVND(getStudentSessionsForMonth(s.id, vietqrConfig.month) * (vietqrConfig.feePerSession || 0))"></div>
+                                </div>
+
+                                <div class="mt-2 pt-2 border-t border-[#ECEAE4] flex items-end justify-between gap-2">
+                                    <div class="min-w-0">
+                                        <div class="text-[10px] text-[#8C8980] font-medium truncate">NGUYEN QUANG HUNG</div>
+                                        <div class="text-[10px] font-mono text-[#57554F] truncate" x-text="getVietQRMemo(s.full_name)"></div>
+                                    </div>
+                                    <button x-show="!vietqrConfig.cleanCropMode"
+                                            @click="downloadVietQRCard(s)"
+                                            class="no-print px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#ECEAE4] hover:bg-[#232320] hover:text-white text-[#1C1B18] transition flex-shrink-0 cursor-pointer"
+                                            title="Tải ảnh PNG thẻ này">
+                                        Tải PNG
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -1394,7 +1680,7 @@
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="form-label">Số thứ tự bài (1, 2, 3...)</label>
-                        <input type="number" min="1" x-model.number="lessonForm.order_index" placeholder="1" class="form-input font-bold text-blue-600">
+                        <input type="number" min="1" x-model.number="lessonForm.order_index" placeholder="1" class="form-input font-bold text-[#1C1B18]">
                     </div>
                     <div>
                         <label class="form-label">Ngày học</label>
@@ -1408,8 +1694,8 @@
                 
                 <!-- Tab 1 config: Video Bài Học -->
                 <div class="rounded-xl p-4 space-y-2" style="background:#eff6ff;border:1px solid #bfdbfe">
-                    <div class="flex items-center gap-2 text-xs font-bold text-blue-800 uppercase tracking-wide">
-                        <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    <div class="flex items-center gap-2 text-xs font-bold text-[#1C1B18] uppercase tracking-wide">
+                        <svg class="w-4 h-4 text-[#1C1B18]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                         <span>Tab 1: Video bài học (YouTube)</span>
                     </div>
                     <label class="form-label text-xs text-slate-600">Link YouTube hoặc YouTube ID của bài giảng</label>
@@ -1886,7 +2172,7 @@
                     <div class="flex items-center justify-between mb-2 flex-shrink-0">
                         <span class="text-xs sm:text-sm font-bold text-slate-600">Đề bài PDF</span>
                         <template x-if="activeWorkItem && activeWorkItem.pdf_url">
-                            <a :href="activeWorkItem.pdf_url" target="_blank" class="text-xs sm:text-sm text-blue-600 font-semibold hover:underline flex items-center gap-1">
+                            <a :href="activeWorkItem.pdf_url" target="_blank" class="text-xs sm:text-sm text-[#1C1B18] font-semibold hover:underline flex items-center gap-1">
                                 <span>Mở tab riêng</span>
                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
                             </a>
@@ -1904,7 +2190,7 @@
 
                     <!-- Nút nổi chuyển sang phiếu làm bài trên mobile -->
                     <div class="lg:hidden p-2.5 bg-white border-t border-slate-200 flex items-center justify-between gap-2 flex-shrink-0 shadow-md">
-                        <span class="text-xs text-slate-600">Đã trả lời: <strong class="text-blue-600 font-bold" x-text="getAnsweredCount().answered + '/' + getAnsweredCount().total"></strong> câu</span>
+                        <span class="text-xs text-slate-600">Đã trả lời: <strong class="text-[#1C1B18] font-bold" x-text="getAnsweredCount().answered + '/' + getAnsweredCount().total"></strong> câu</span>
                         <button @click="mobileWorkView = 'sheet'" class="btn-primary py-2 px-3.5 text-xs flex items-center gap-1.5 shadow-md">
                             <span>Điền phiếu trả lời</span>
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
@@ -1920,7 +2206,7 @@
                             <h3 class="font-display font-bold text-sm sm:text-base text-slate-900">Phiếu Trả Lời Trực Tuyến</h3>
                             <p class="text-xs text-slate-400 mt-0.5" x-text="'Đã trả lời: ' + getAnsweredCount().answered + ' / ' + getAnsweredCount().total + ' câu'"></p>
                         </div>
-                        <button @click="mobileWorkView = 'pdf'" class="lg:hidden btn-secondary py-1.5 px-2.5 text-xs flex items-center gap-1 text-blue-600 border-blue-200 bg-blue-50/50">
+                        <button @click="mobileWorkView = 'pdf'" class="lg:hidden btn-secondary py-1.5 px-2.5 text-xs flex items-center gap-1 text-[#1C1B18] border-[#D6D3CB] bg-[#F2F0EA]/50">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
                             <span>Xem đề bài</span>
                         </button>
@@ -2067,8 +2353,8 @@
             </div>
 
             <div class="px-3 sm:px-5 pt-3 flex gap-1 border-b border-slate-200 flex-shrink-0">
-                <button @click="statsTab='overview'" :class="statsTab==='overview' ? 'border-blue-600 text-blue-600 font-bold bg-blue-50/70' : 'border-transparent text-slate-500 font-medium'" class="py-2 px-3 sm:px-4 border-b-2 text-xs sm:text-sm rounded-t-lg">Thống kê chung</button>
-                <button @click="statsTab='people'" :class="statsTab==='people' ? 'border-blue-600 text-blue-600 font-bold bg-blue-50/70' : 'border-transparent text-slate-500 font-medium'" class="py-2 px-3 sm:px-4 border-b-2 text-xs sm:text-sm rounded-t-lg">Bài làm từng người <span class="ml-1 text-[11px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600" x-text="statsSubmissions.length"></span></button>
+                <button @click="statsTab='overview'" :class="statsTab==='overview' ? 'border-[#232320] text-[#1C1B18] font-bold bg-[#F2F0EA]/70' : 'border-transparent text-slate-500 font-medium'" class="py-2 px-3 sm:px-4 border-b-2 text-xs sm:text-sm rounded-t-lg">Thống kê chung</button>
+                <button @click="statsTab='people'" :class="statsTab==='people' ? 'border-[#232320] text-[#1C1B18] font-bold bg-[#F2F0EA]/70' : 'border-transparent text-slate-500 font-medium'" class="py-2 px-3 sm:px-4 border-b-2 text-xs sm:text-sm rounded-t-lg">Bài làm từng người <span class="ml-1 text-[11px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600" x-text="statsSubmissions.length"></span></button>
             </div>
 
             <div class="flex-1 overflow-y-auto p-3 sm:p-5 space-y-5">
@@ -2088,7 +2374,7 @@
                             <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
                                 <div class="stat-card" style="border-left:4px solid #2563eb;padding:14px">
                                     <div class="text-xs text-slate-500 font-medium">Điểm trung bình</div>
-                                    <div class="font-display font-bold text-2xl text-blue-600" x-text="statsData.avg_raw_score + ' / ' + statsData.max_possible_raw"></div>
+                                    <div class="font-display font-bold text-2xl text-[#1C1B18]" x-text="statsData.avg_raw_score + ' / ' + statsData.max_possible_raw"></div>
                                     <div class="text-xs text-slate-400" x-text="'Thang 10: ' + statsData.avg_score"></div>
                                 </div>
                                 <div class="stat-card" style="border-left:4px solid #8b5cf6;padding:14px">
@@ -2116,7 +2402,7 @@
                                     <div class="flex items-end gap-2 sm:gap-3 min-w-max px-1" style="height:200px">
                                         <template x-for="d in statsData.score_distribution" :key="d.score">
                                             <div class="flex flex-col items-center justify-end h-full" style="min-width:34px">
-                                                <span class="text-[11px] font-bold mb-1" :class="d.count>0 ? 'text-blue-700' : 'text-slate-300'" x-text="d.count"></span>
+                                                <span class="text-[11px] font-bold mb-1" :class="d.count>0 ? 'text-[#232320]' : 'text-slate-300'" x-text="d.count"></span>
                                                 <div class="w-7 sm:w-8 rounded-t-md transition-all"
                                                      :style="'height:' + (d.count>0 ? Math.max(6, (d.count / getMaxFreq()) * 140) : 3) + 'px;background:' + (d.count>0 ? 'linear-gradient(180deg,#3b82f6,#2563eb)' : '#e2e8f0')"
                                                      :title="d.count + ' học sinh (' + d.percentage + '%)'"></div>
@@ -2246,13 +2532,13 @@
                         <div class="grid grid-cols-3 gap-2 sm:gap-3">
                             <div class="stat-card text-center" style="padding:12px"><div class="text-[11px] text-slate-500">Điểm gốc</div><div class="font-display font-bold text-lg text-slate-800" x-text="submissionDetail.raw_score + ' / ' + submissionDetail.max_score"></div></div>
                             <div class="stat-card text-center" style="padding:12px"><div class="text-[11px] text-slate-500">Thang 10</div><div class="font-display font-bold text-lg" :class="submissionDetail.score>=5?'text-emerald-600':'text-red-600'" x-text="submissionDetail.score + 'đ'"></div></div>
-                            <div class="stat-card text-center" style="padding:12px"><div class="text-[11px] text-slate-500">Số câu đúng</div><div class="font-display font-bold text-lg text-blue-600" x-text="getDetailCorrectSummary()"></div></div>
+                            <div class="stat-card text-center" style="padding:12px"><div class="text-[11px] text-slate-500">Số câu đúng</div><div class="font-display font-bold text-lg text-[#1C1B18]" x-text="getDetailCorrectSummary()"></div></div>
                         </div>
 
                         <!-- Trắc nghiệm -->
                         <template x-if="submissionDetail.breakdown.mc.length > 0">
                             <div>
-                                <div class="text-xs font-bold text-blue-600 mb-2 uppercase tracking-wide">I. Trắc nghiệm</div>
+                                <div class="text-xs font-bold text-[#1C1B18] mb-2 uppercase tracking-wide">I. Trắc nghiệm</div>
                                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
                                     <template x-for="q in submissionDetail.breakdown.mc" :key="q.question">
                                         <div class="p-2.5 rounded-xl border text-sm" :class="q.is_correct ? 'bg-emerald-50 border-emerald-200' : 'bg-red-50 border-red-200'">
@@ -2342,6 +2628,19 @@
                 attendance: [],
                 attendanceDates: [],
                 selectedAttendanceMonth: 'Tất cả',
+                vietqrModalOpen: false,
+                vietqrDownloadingAll: false,
+                vietqrConfig: {
+                    bankId: 'TPB',
+                    bankName: 'TPBank',
+                    accountNo: '88805092006',
+                    accountName: 'NGUYEN QUANG HUNG',
+                    month: 'Tất cả',
+                    feePerSession: 0,
+                    memoSuffix: 'CK HP HSA T{thang}',
+                    onlyWithSessions: false,
+                    cleanCropMode: false
+                },
 
                 // STATE BÀI HỌC (3 TAB: VIDEO BÀI HỌC, VIDEO CHỮA BTVN, NHIỀU TÀI LIỆU)
                 lessons: [],
@@ -3314,10 +3613,253 @@
                 },
                 getStatusColorClass(status) {
                     switch (status) {
-                        case 'Có mặt': return 'bg-emerald-50 text-emerald-800 border-emerald-300';
-                        case 'Vắng phép': return 'bg-amber-50 text-amber-800 border-amber-300';
-                        case 'Vắng không phép': return 'bg-red-50 text-red-800 border-red-300';
-                        default: return 'bg-slate-50 text-slate-500 border-slate-200';
+                        case 'Có mặt': return 'bg-[#EEF6F0] text-[#1F5C38] border-[#BDDAC6]';
+                        case 'Vắng phép': return 'bg-[#FBF4E6] text-[#875615] border-[#E8CFA0]';
+                        case 'Vắng không phép': return 'bg-[#FBEDEC] text-[#8C2D26] border-[#E7BCB8]';
+                        default: return 'bg-[#F6F5F2] text-[#7A776E] border-[#DCD9D0]';
+                    }
+                },
+                getStatusDotStyle(status) {
+                    switch (status) {
+                        case 'Có mặt': return 'background:#2D8A53';
+                        case 'Vắng phép': return 'background:#C08220';
+                        case 'Vắng không phép': return 'background:#C2453B';
+                        default: return 'background:#C4C2B8';
+                    }
+                },
+                getStudentInitials(fullName) {
+                    if (!fullName) return '?';
+                    const parts = fullName.trim().split(/\s+/).filter(Boolean);
+                    if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
+                    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+                },
+                getDatePresentCount(date) {
+                    return this.students.filter(s => this.getAttendanceStatus(s.id, date) === 'Có mặt').length;
+                },
+                getStudentPresentCount(studentId) {
+                    const dates = this.filteredAttendanceDates();
+                    return dates.filter(d => this.getAttendanceStatus(studentId, d) === 'Có mặt').length;
+                },
+                getStudentAttendancePct(studentId) {
+                    const dates = this.filteredAttendanceDates();
+                    if (dates.length === 0) return 0;
+                    return Math.round((this.getStudentPresentCount(studentId) / dates.length) * 100);
+                },
+                getAttendanceSummary() {
+                    const dates = this.filteredAttendanceDates();
+                    const totalCells = this.students.length * dates.length;
+                    let present = 0, excused = 0, unexcused = 0;
+                    this.students.forEach(s => {
+                        dates.forEach(d => {
+                            const st = this.getAttendanceStatus(s.id, d);
+                            if (st === 'Có mặt') present++;
+                            else if (st === 'Vắng phép') excused++;
+                            else if (st === 'Vắng không phép') unexcused++;
+                        });
+                    });
+                    const rate = totalCells > 0 ? Math.round((present / totalCells) * 100) : 0;
+                    return { totalCells, present, excused, unexcused, rate };
+                },
+
+                // --- VIETQR BATCH EXPORT ---
+                loadVietQRConfig() {
+                    try {
+                        const raw = localStorage.getItem('lms_vietqr_cfg');
+                        if (!raw) return;
+                        const parsed = JSON.parse(raw);
+                        if (typeof parsed.feePerSession === 'number') this.vietqrConfig.feePerSession = parsed.feePerSession;
+                        if (typeof parsed.memoSuffix === 'string' && parsed.memoSuffix.trim()) this.vietqrConfig.memoSuffix = parsed.memoSuffix;
+                    } catch (e) {}
+                },
+                saveVietQRConfig() {
+                    try {
+                        localStorage.setItem('lms_vietqr_cfg', JSON.stringify({
+                            feePerSession: Number(this.vietqrConfig.feePerSession) || 0,
+                            memoSuffix: this.vietqrConfig.memoSuffix || 'CK HP HSA T{thang}'
+                        }));
+                    } catch (e) {}
+                },
+                openVietQRModal() {
+                    this.loadVietQRConfig();
+                    const months = this.getAttendanceMonths();
+                    if (this.selectedAttendanceMonth && this.selectedAttendanceMonth !== 'Tất cả') {
+                        this.vietqrConfig.month = this.selectedAttendanceMonth;
+                    } else if (months.length > 0) {
+                        this.vietqrConfig.month = months[0];
+                    } else {
+                        this.vietqrConfig.month = 'Tất cả';
+                    }
+                    this.vietqrModalOpen = true;
+                },
+                removeVietnameseTones(str) {
+                    if (!str) return '';
+                    return str
+                        .normalize('NFD')
+                        .replace(/[\u0300-\u036f]/g, '')
+                        .replace(/đ/g, 'd')
+                        .replace(/Đ/g, 'D')
+                        .replace(/[^a-zA-Z0-9\s]/g, ' ')
+                        .replace(/\s+/g, ' ')
+                        .trim()
+                        .toUpperCase();
+                },
+                getVietQRMonthNumber() {
+                    const m = this.vietqrConfig.month;
+                    if (m && m !== 'Tất cả' && m.includes('-')) {
+                        return String(parseInt(m.split('-')[1], 10));
+                    }
+                    return String(new Date().getMonth() + 1);
+                },
+                getVietQRMonthLabel() {
+                    const m = this.vietqrConfig.month;
+                    if (m && m !== 'Tất cả') return 'Tháng ' + this.formatMonthDisplay(m);
+                    return 'Tất cả tháng';
+                },
+                getStudentSessionsForMonth(studentId, monthKey) {
+                    const dates = (monthKey && monthKey !== 'Tất cả')
+                        ? this.attendanceDates.filter(d => d.startsWith(monthKey))
+                        : this.attendanceDates;
+                    return dates.filter(d => this.getAttendanceStatus(studentId, d) === 'Có mặt').length;
+                },
+                getVietQRStudents() {
+                    if (!this.vietqrConfig.onlyWithSessions) return this.students;
+                    return this.students.filter(s => this.getStudentSessionsForMonth(s.id, this.vietqrConfig.month) > 0);
+                },
+                getVietQRMemo(fullName) {
+                    const cleanName = this.removeVietnameseTones(fullName);
+                    const monthNum = this.getVietQRMonthNumber();
+                    const suffixTemplate = (this.vietqrConfig.memoSuffix || 'CK HP HSA T{thang}').trim();
+                    const suffix = suffixTemplate.replace(/\{thang\}/gi, monthNum).replace(/\{month\}/gi, monthNum);
+                    return `${cleanName} ${suffix}`.trim().toUpperCase();
+                },
+                getVietQRUrl(student) {
+                    const sessions = this.getStudentSessionsForMonth(student.id, this.vietqrConfig.month);
+                    const fee = Number(this.vietqrConfig.feePerSession) || 0;
+                    const amount = fee > 0 ? Math.max(0, Math.round(sessions * fee)) : 0;
+                    const memo = this.getVietQRMemo(student.full_name);
+                    const params = new URLSearchParams();
+                    if (amount > 0) params.set('amount', String(amount));
+                    params.set('addInfo', memo);
+                    params.set('accountName', this.vietqrConfig.accountName);
+                    return `https://img.vietqr.io/image/${this.vietqrConfig.bankId}-${this.vietqrConfig.accountNo}-qr_only.png?${params.toString()}`;
+                },
+                formatVND(amount) {
+                    const n = Number(amount) || 0;
+                    return n.toLocaleString('vi-VN') + 'đ';
+                },
+                async downloadVietQRCard(student) {
+                    const sessions = this.getStudentSessionsForMonth(student.id, this.vietqrConfig.month);
+                    const fee = Number(this.vietqrConfig.feePerSession) || 0;
+                    const total = fee > 0 ? Math.round(sessions * fee) : 0;
+                    const memo = this.getVietQRMemo(student.full_name);
+                    const monthLabel = this.getVietQRMonthLabel();
+                    const monthNum = this.getVietQRMonthNumber();
+                    const qrUrl = this.getVietQRUrl(student);
+
+                    const W = 760, H = 320;
+                    const canvas = document.createElement('canvas');
+                    canvas.width = W;
+                    canvas.height = H;
+                    const ctx = canvas.getContext('2d');
+
+                    // Background & border
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.fillRect(0, 0, W, H);
+                    ctx.strokeStyle = '#D6D3CB';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(10, 10, W - 20, H - 20);
+
+                    // Draw QR image
+                    const qrBoxX = 28, qrBoxY = 28, qrBoxSize = 264;
+                    ctx.strokeStyle = '#E6E4DE';
+                    ctx.lineWidth = 1.5;
+                    ctx.strokeRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize);
+
+                    try {
+                        const img = await new Promise((resolve, reject) => {
+                            const i = new Image();
+                            i.crossOrigin = 'anonymous';
+                            i.onload = () => resolve(i);
+                            i.onerror = reject;
+                            i.src = qrUrl;
+                        });
+                        ctx.drawImage(img, qrBoxX + 8, qrBoxY + 8, qrBoxSize - 16, qrBoxSize - 16);
+                    } catch (e) {
+                        ctx.fillStyle = '#8C8980';
+                        ctx.font = '14px sans-serif';
+                        ctx.textAlign = 'center';
+                        ctx.fillText('QR Error', qrBoxX + qrBoxSize / 2, qrBoxY + qrBoxSize / 2);
+                        ctx.textAlign = 'left';
+                    }
+
+                    // Right banner text
+                    const rx = 322;
+                    ctx.textAlign = 'left';
+
+                    ctx.fillStyle = '#8C8980';
+                    ctx.font = '600 15px "Be Vietnam Pro", Arial, sans-serif';
+                    ctx.fillText(`TPBANK · ${this.vietqrConfig.accountNo}   |   ${monthLabel}`, rx, 64);
+
+                    // Student Name
+                    ctx.fillStyle = '#1C1B18';
+                    ctx.font = '700 32px "Be Vietnam Pro", Arial, sans-serif';
+                    ctx.fillText(student.full_name, rx, 114, W - rx - 34);
+
+                    // Sessions pill
+                    ctx.fillStyle = '#F2F0EA';
+                    ctx.fillRect(rx, 134, 176, 54);
+                    ctx.strokeStyle = '#DCD9D0';
+                    ctx.lineWidth = 1.5;
+                    ctx.strokeRect(rx, 134, 176, 54);
+
+                    ctx.fillStyle = '#1C1B18';
+                    ctx.font = '700 28px "JetBrains Mono", monospace';
+                    ctx.fillText(String(sessions), rx + 18, 171);
+                    ctx.fillStyle = '#57554F';
+                    ctx.font = '600 17px "Be Vietnam Pro", Arial, sans-serif';
+                    ctx.fillText('buổi học', rx + 62, 169);
+
+                    // Optional fee
+                    if (total > 0) {
+                        ctx.fillStyle = '#1F5C38';
+                        ctx.font = '700 22px "JetBrains Mono", monospace';
+                        ctx.fillText(this.formatVND(total), rx, 222);
+                    }
+
+                    // Divider
+                    ctx.strokeStyle = '#ECEAE4';
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.moveTo(rx, 240);
+                    ctx.lineTo(W - 32, 240);
+                    ctx.stroke();
+
+                    // Receiver & Memo
+                    ctx.fillStyle = '#8C8980';
+                    ctx.font = '600 14px "Be Vietnam Pro", Arial, sans-serif';
+                    ctx.fillText(this.vietqrConfig.accountName, rx, 266);
+
+                    ctx.fillStyle = '#57554F';
+                    ctx.font = '600 13.5px "JetBrains Mono", monospace';
+                    ctx.fillText(memo, rx, 288, W - rx - 34);
+
+                    const cleanFile = this.removeVietnameseTones(student.full_name).replace(/\s+/g, '_');
+                    const link = document.createElement('a');
+                    link.download = `VietQR_${cleanFile}_T${monthNum}.png`;
+                    link.href = canvas.toDataURL('image/png');
+                    link.click();
+                },
+                async downloadAllVietQRCards() {
+                    const list = this.getVietQRStudents();
+                    if (!list.length) return;
+                    this.vietqrDownloadingAll = true;
+                    try {
+                        for (let i = 0; i < list.length; i++) {
+                            await this.downloadVietQRCard(list[i]);
+                            await new Promise(r => setTimeout(r, 350));
+                        }
+                    } finally {
+                        this.vietqrDownloadingAll = false;
                     }
                 },
                 getStatusBadgeClass(status) {
