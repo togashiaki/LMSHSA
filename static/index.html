@@ -6,6 +6,7 @@
     <title>LMS - Hệ thống Quản lý Học tập</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -1617,11 +1618,10 @@
                         <div class="vietqr-card" :class="vietqrConfig.cleanCropMode ? 'vietqr-card-clean' : ''">
                             <!-- QR Image -->
                             <div class="w-[136px] h-[136px] flex-shrink-0 rounded-lg border border-[#E6E4DE] bg-white p-1.5 flex items-center justify-center">
-                                <img :src="getVietQRUrl(s)"
+                                <img :src="getVietQRDataUrl(s)"
                                      :alt="'VietQR ' + s.full_name"
                                      class="w-full h-full object-contain"
-                                     loading="lazy"
-                                     crossorigin="anonymous">
+                                     style="image-rendering: pixelated;">
                             </div>
 
                             <!-- Banner Bên Cạnh -->
@@ -3743,6 +3743,59 @@
                     params.set('accountName', this.vietqrConfig.accountName);
                     return `https://img.vietqr.io/image/${this.vietqrConfig.bankId}-${this.vietqrConfig.accountNo}-qr_only.png?${params.toString()}`;
                 },
+                tlv(tag, val) {
+                    const str = String(val ?? '');
+                    return tag + String(str.length).padStart(2, '0') + str;
+                },
+                crc16CCITT(str) {
+                    let crc = 0xFFFF;
+                    for (let i = 0; i < str.length; i++) {
+                        crc ^= str.charCodeAt(i) << 8;
+                        for (let j = 0; j < 8; j++) {
+                            if (crc & 0x8000) crc = ((crc << 1) ^ 0x1021) & 0xFFFF;
+                            else crc = (crc << 1) & 0xFFFF;
+                        }
+                    }
+                    return crc.toString(16).toUpperCase().padStart(4, '0');
+                },
+                buildVietQRPayload(student) {
+                    const bankBin = '970423'; // TPBank official NAPAS BIN
+                    const accountNo = this.vietqrConfig.accountNo;
+                    const sessions = this.getStudentSessionsForMonth(student.id, this.vietqrConfig.month);
+                    const fee = Number(this.vietqrConfig.feePerSession) || 0;
+                    const amount = fee > 0 ? Math.max(0, Math.round(sessions * fee)) : 0;
+                    const memo = this.getVietQRMemo(student.full_name).substring(0, 50);
+
+                    const beneficiary = this.tlv('00', bankBin) + this.tlv('01', accountNo);
+                    const merchantAccInfo = this.tlv('00', 'A000000727') + this.tlv('01', beneficiary) + this.tlv('02', 'QRIBFTTA');
+
+                    let payload = '';
+                    payload += this.tlv('00', '01');
+                    payload += this.tlv('01', amount > 0 ? '12' : '11');
+                    payload += this.tlv('38', merchantAccInfo);
+                    payload += this.tlv('53', '704');
+                    if (amount > 0) payload += this.tlv('54', String(amount));
+                    payload += this.tlv('58', 'VN');
+                    if (memo) payload += this.tlv('62', this.tlv('08', memo));
+                    payload += '6304';
+                    payload += this.crc16CCITT(payload);
+                    return payload;
+                },
+                getVietQRDataUrl(student) {
+                    const payload = this.buildVietQRPayload(student);
+                    if (typeof window.qrcode === 'function') {
+                        try {
+                            const qr = window.qrcode(0, 'M');
+                            qr.addData(payload);
+                            qr.make();
+                            return qr.createDataURL(6, 2);
+                        } catch (e) {
+                            console.error('QR gen error:', e);
+                        }
+                    }
+                    // Fallback URL without crossorigin attribute
+                    return this.getVietQRUrl(student);
+                },
                 formatVND(amount) {
                     const n = Number(amount) || 0;
                     return n.toLocaleString('vi-VN') + 'đ';
@@ -3754,7 +3807,7 @@
                     const memo = this.getVietQRMemo(student.full_name);
                     const monthLabel = this.getVietQRMonthLabel();
                     const monthNum = this.getVietQRMonthNumber();
-                    const qrUrl = this.getVietQRUrl(student);
+                    const qrUrl = this.getVietQRDataUrl(student);
 
                     const W = 760, H = 320;
                     const canvas = document.createElement('canvas');
@@ -3778,12 +3831,13 @@
                     try {
                         const img = await new Promise((resolve, reject) => {
                             const i = new Image();
-                            i.crossOrigin = 'anonymous';
                             i.onload = () => resolve(i);
                             i.onerror = reject;
                             i.src = qrUrl;
                         });
+                        ctx.imageSmoothingEnabled = false;
                         ctx.drawImage(img, qrBoxX + 8, qrBoxY + 8, qrBoxSize - 16, qrBoxSize - 16);
+                        ctx.imageSmoothingEnabled = true;
                     } catch (e) {
                         ctx.fillStyle = '#8C8980';
                         ctx.font = '14px sans-serif';
