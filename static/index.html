@@ -4271,7 +4271,6 @@
                 students: [],
                 allUsers: [],
                 attendance: [],
-                attendanceMap: {},
                 attendanceDates: [],
                 selectedAttendanceMonth: 'Tất cả',
                 vietqrModalOpen: false,
@@ -5319,9 +5318,10 @@
                 },
 
                 renderMath() {
-                    // Chỉ gọi MathJax ở tab Công thức hoặc khi modal công thức mở — tránh gọi document.body.innerText gây reflow toàn trang
-                    if (this.activeTab !== 'formulas' && !this.formulaModalOpen) return;
                     this.$nextTick(() => {
+                        const txt = document.body ? document.body.innerText : '';
+                        const hasLatex = this.activeTab === 'formulas' || txt.includes('$') || txt.includes('\\(');
+                        if (!hasLatex) return;
                         if (typeof window.ensureMathJax === 'function') {
                             window.ensureMathJax().then(() => {
                                 if (window.MathJax && typeof window.MathJax.typesetPromise === 'function') {
@@ -6526,20 +6526,9 @@
                     }
                 },
 
-                _rebuildAttendanceMap() {
-                    const map = {};
-                    for (let i = 0; i < this.attendance.length; i++) {
-                        const r = this.attendance[i];
-                        map[r.student_id + '_' + r.date] = r.status;
-                    }
-                    this.attendanceMap = map;
-                },
                 async fetchAttendance() {
                     let res = await this.api('/api/attendance');
-                    if (res.ok) {
-                        this.attendance = await res.json();
-                        this._rebuildAttendanceMap();
-                    }
+                    if (res.ok) this.attendance = await res.json();
                 },
                 async fetchAttendanceDates() {
                     let res = await this.api('/api/attendance/dates');
@@ -6573,27 +6562,13 @@
                     return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : dateStr;
                 },
                 getAttendanceStatus(studentId, date) {
-                    return this.attendanceMap[studentId + '_' + date] || '';
+                    let rec = this.attendance.find(a => a.student_id === studentId && a.date === date);
+                    return rec ? rec.status : '';
                 },
                 async updateAttendance(studentId, date, status) {
-                    const key = studentId + '_' + date;
-                    const prevStatus = this.attendanceMap[key] || '';
-                    if (prevStatus === status) return;
-                    // Cập nhật giao diện ngay lập tức (optimistic), không chờ mạng và không tải lại cả bảng
-                    this.attendanceMap[key] = status;
-                    const idx = this.attendance.findIndex(a => a.student_id === studentId && a.date === date);
-                    if (idx >= 0) this.attendance[idx].status = status;
-                    else this.attendance.push({ student_id: studentId, date, status });
-                    try {
-                        const res = await this.api('/api/attendance', { method: 'POST', body: { student_id: studentId, date, status } });
-                        if (!res.ok) throw new Error('save failed');
-                    } catch (e) {
-                        // Hoàn tác nếu lưu thất bại
-                        this.attendanceMap[key] = prevStatus;
-                        const rIdx = this.attendance.findIndex(a => a.student_id === studentId && a.date === date);
-                        if (rIdx >= 0) this.attendance[rIdx].status = prevStatus;
-                        this.toast('Không lưu được điểm danh, đã hoàn tác', 'error');
-                    }
+                    await this.api('/api/attendance', { method: 'POST', body: { student_id: studentId, date, status } });
+                    await this.fetchAttendance();
+                    this.calculateDashboardStats();
                 },
                 getStatusColorClass(status) {
                     switch (status) {
