@@ -1450,7 +1450,7 @@
                                                 <span class="badge text-xs" :class="row.status==='Đã đóng' ? 'badge-green' : (row.status==='Đóng một phần' ? 'badge-amber' : (row.status==='Chưa đóng' ? 'badge-red' : 'badge-gray'))" x-text="row.status"></span>
                                             </td>
                                             <td class="text-right whitespace-nowrap space-x-1">
-                                                <button type="button" @click="openPaymentModalForRow(row)" class="btn-secondary py-1 px-2 text-xs">Ghi nhận</button>
+                                                <button x-show="row.remaining > 0" type="button" @click="quickMarkTuitionPaid(row)" class="btn-primary py-1 px-2.5 text-xs">Ghi nhận</button>
                                                 <button type="button" @click="openReminderModal(row)" class="btn-secondary py-1 px-2 text-xs">Nhắc nợ</button>
                                                 <button type="button" @click="openTuitionHistoryModal(row)" class="btn-secondary py-1 px-2 text-xs">Lịch sử</button>
                                                 <button x-show="row.frozen" type="button" @click="recalculateTuitionMonth(row)" class="btn-secondary py-1 px-2 text-xs">Tính lại</button>
@@ -3915,11 +3915,11 @@
                 <h3 class="modal-title">Ghi nhận đóng học phí</h3>
                 <button @click="paymentModalOpen=false" class="btn-ghost" aria-label="Đóng"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
             </div>
-            <form @submit.prevent="submitPayment()" class="modal-body space-y-3">
+            <form @submit.prevent="submitPayment()" class="modal-body space-y-3" novalidate>
                 <div class="text-sm font-semibold text-[#1C1B18]" x-text="paymentForm.student_name + ' · Tháng ' + formatMonthDisplay(paymentForm.month)"></div>
                 <div>
                     <label class="form-label">Số tiền (VNĐ)</label>
-                    <input type="number" min="1" step="1000" x-model.number="paymentForm.amount" class="form-input font-mono">
+                    <input type="number" min="1" step="1" x-model.number="paymentForm.amount" class="form-input font-mono">
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
@@ -4765,6 +4765,31 @@
                         body: { student_code: st.student_code, full_name: st.full_name, dob: st.dob || '', status: st.status || 'Active', note: st.note || '', fee_per_session: feeVal }
                     });
                     if (res.ok) { this.toast('Đã cập nhật đơn giá', 'success'); this.fetchTuition(); this.fetchStudents(); }
+                },
+                async quickMarkTuitionPaid(row) {
+                    const amount = Math.max(0, Number(row.remaining) || 0);
+                    if (amount <= 0) {
+                        this.toast('Học sinh đã đóng đủ tháng này', 'info');
+                        return;
+                    }
+                    const res = await this.api('/api/tuition/payments', {
+                        method: 'POST',
+                        body: {
+                            student_id: row.student_id,
+                            month: this.tuitionMonth,
+                            amount: amount,
+                            paid_at: vnToday(),
+                            method: 'Chuyển khoản',
+                            note: ''
+                        }
+                    });
+                    if (res.ok) {
+                        this.toast(`Đã ghi nhận ${row.full_name} đóng ${this.formatVND(amount)}`, 'success');
+                        await Promise.all([this.fetchTuition(), this.fetchStudentSummaries()]);
+                    } else {
+                        const d = await res.json().catch(() => ({}));
+                        this.toast(d.detail || 'Không ghi nhận được học phí', 'error');
+                    }
                 },
                 openPaymentModalForRow(row) {
                     this.paymentForm = { student_id: row.student_id, student_name: row.full_name, month: this.tuitionMonth, amount: Math.max(0, row.remaining || 0), paid_at: vnToday(), method: 'Chuyển khoản', note: '' };
