@@ -16,9 +16,42 @@ import json
 import re
 import math
 import statistics as stats_lib
-from datetime import datetime
+from datetime import datetime, timezone, timedelta, date
+
+# Múi giờ Hà Nội (Việt Nam không có giờ mùa hè)
+VN_TZ = timezone(timedelta(hours=7))
+
+def now_vn() -> datetime:
+    return datetime.now(VN_TZ)
+
+def parse_vn_local(s: Optional[str]) -> Optional[datetime]:
+    """Đổi chuỗi YYYY-MM-DDTHH:MM (hoặc YYYY-MM-DD) do giáo viên nhập thành datetime có múi giờ +07:00."""
+    if not s:
+        return None
+    raw = str(s).strip()
+    if not raw:
+        return None
+    try:
+        # Nếu đã có timezone offset
+        if re.search(r'(Z|[+-]\d{2}:?\d{2})$', raw, re.IGNORECASE):
+            return datetime.fromisoformat(raw.replace('Z', '+00:00')).astimezone(VN_TZ)
+        if re.fullmatch(r'\d{4}-\d{2}-\d{2}', raw):
+            return datetime.strptime(raw, "%Y-%m-%d").replace(tzinfo=VN_TZ)
+        if re.fullmatch(r'\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}', raw):
+            raw_norm = raw.replace(' ', 'T')
+            return datetime.strptime(raw_norm, "%Y-%m-%dT%H:%M").replace(tzinfo=VN_TZ)
+        if re.fullmatch(r'\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}', raw):
+            raw_norm = raw.replace(' ', 'T')
+            return datetime.strptime(raw_norm, "%Y-%m-%dT%H:%M:%S").replace(tzinfo=VN_TZ)
+        dt = datetime.fromisoformat(raw.replace(' ', 'T'))
+        return dt.replace(tzinfo=VN_TZ) if dt.tzinfo is None else dt.astimezone(VN_TZ)
+    except Exception:
+        return None
+
+from fastapi.middleware.gzip import GZipMiddleware
 
 app = FastAPI(title="Hệ thống Quản lý Lớp học - LMS")
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 @app.api_route("/ping", methods=["GET", "HEAD"])
 async def ping():
@@ -273,7 +306,7 @@ def init_db():
         raw_score NUMERIC(5, 2) DEFAULT 0,
         max_score NUMERIC(5, 2) DEFAULT 0,
         score NUMERIC(5, 2) DEFAULT 0,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        created_at TIMESTAMPTZ DEFAULT now()
     );
     CREATE TABLE IF NOT EXISTS exams (
         id SERIAL PRIMARY KEY,
@@ -304,7 +337,7 @@ def init_db():
         max_score NUMERIC(5, 2) DEFAULT 0,
         score NUMERIC(5, 2) DEFAULT 0,
         time_taken INTEGER DEFAULT 0,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        created_at TIMESTAMPTZ DEFAULT now()
     );
     CREATE TABLE IF NOT EXISTS lessons (
         id SERIAL PRIMARY KEY,
@@ -316,7 +349,7 @@ def init_db():
         video_id TEXT DEFAULT '',
         document_url TEXT DEFAULT '',
         description TEXT DEFAULT '',
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        created_at TIMESTAMPTZ DEFAULT now()
     );
     CREATE TABLE IF NOT EXISTS formulas (
         id SERIAL PRIMARY KEY,
@@ -326,39 +359,94 @@ def init_db():
         content TEXT NOT NULL,
         note TEXT DEFAULT '',
         order_index INTEGER DEFAULT 0,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        created_at TIMESTAMPTZ DEFAULT now()
     );
     """)
     
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS app_flags (
         key VARCHAR(100) PRIMARY KEY,
-        applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        applied_at TIMESTAMPTZ DEFAULT now()
+    );
+    CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT
+    );
+    CREATE TABLE IF NOT EXISTS tuition_payments (
+        id SERIAL PRIMARY KEY,
+        student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+        month CHAR(7) NOT NULL,
+        amount INTEGER NOT NULL,
+        paid_at TIMESTAMPTZ DEFAULT now(),
+        method TEXT DEFAULT 'Chuyển khoản',
+        note TEXT DEFAULT '',
+        created_by INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS tuition_months (
+        student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+        month CHAR(7) NOT NULL,
+        sessions INTEGER NOT NULL DEFAULT 0,
+        fee_per_session INTEGER NOT NULL DEFAULT 0,
+        amount_due INTEGER NOT NULL DEFAULT 0,
+        frozen BOOLEAN DEFAULT FALSE,
+        PRIMARY KEY(student_id, month)
+    );
+    CREATE TABLE IF NOT EXISTS tuition_reminders (
+        id SERIAL PRIMARY KEY,
+        student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+        month CHAR(7) NOT NULL,
+        sent_at TIMESTAMPTZ DEFAULT now(),
+        message TEXT DEFAULT ''
     );
     """)
+    default_settings = {
+        "default_fee_per_session": "0",
+        "bank_id": "TPB",
+        "bank_bin": "970423",
+        "account_no": "88805092006",
+        "account_name": "NGUYEN QUANG HUNG",
+        "memo_template": "CK HP HSA T{thang}",
+        "reminder_template": "Kính gửi phụ huynh em {ten}, học phí tháng {thang}: {so_buoi} buổi x {don_gia} = {tong}. Đã đóng: {da_dong}. Còn lại: {con_no}. Nội dung CK: {noi_dung_ck} (STK {stk}). Em cảm ơn ạ.",
+        "show_tuition_to_students": "true",
+    }
+    for k, v in default_settings.items():
+        cursor.execute("INSERT INTO app_settings (key, value) VALUES (%s, %s) ON CONFLICT (key) DO NOTHING", (k, v))
 
     cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS visit_count INTEGER DEFAULT 1;")
     cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS status VARCHAR(20) DEFAULT 'active';")
     cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS student_id INTEGER REFERENCES students(id) ON DELETE SET NULL;")
     cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN DEFAULT FALSE;")
     cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER DEFAULT 0;")
-    cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login TIMESTAMP;")
-    cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;")
+    cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login TIMESTAMPTZ;")
+    cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT now();")
     cursor.execute("""
         CREATE UNIQUE INDEX IF NOT EXISTS idx_users_student_id_unique
         ON users(student_id) WHERE student_id IS NOT NULL;
     """)
     cursor.execute("UPDATE users SET status = 'active' WHERE status IS NULL;")
 
+    cursor.execute("ALTER TABLE students ADD COLUMN IF NOT EXISTS note TEXT DEFAULT '';")
+    cursor.execute("ALTER TABLE students ADD COLUMN IF NOT EXISTS fee_per_session INTEGER;")
+
     cursor.execute("ALTER TABLE assignments ADD COLUMN IF NOT EXISTS pdf_url TEXT DEFAULT '';")
     cursor.execute("ALTER TABLE assignments ADD COLUMN IF NOT EXISTS question_titles TEXT DEFAULT '{}';")
     cursor.execute("ALTER TABLE submissions ADD COLUMN IF NOT EXISTS raw_score NUMERIC(5, 2) DEFAULT 0;")
     cursor.execute("ALTER TABLE submissions ADD COLUMN IF NOT EXISTS max_score NUMERIC(5, 2) DEFAULT 0;")
     cursor.execute("ALTER TABLE submissions ADD COLUMN IF NOT EXISTS user_id INTEGER;")
+    cursor.execute("ALTER TABLE submissions ADD COLUMN IF NOT EXISTS student_id INTEGER REFERENCES students(id) ON DELETE SET NULL;")
+    cursor.execute("ALTER TABLE submissions ADD COLUMN IF NOT EXISTS student_code TEXT;")
+    cursor.execute("ALTER TABLE submissions ADD COLUMN IF NOT EXISTS correct_count INTEGER;")
+    cursor.execute("ALTER TABLE submissions ADD COLUMN IF NOT EXISTS total_questions INTEGER;")
+    cursor.execute("ALTER TABLE submissions ADD COLUMN IF NOT EXISTS answered_count INTEGER;")
+    cursor.execute("ALTER TABLE submissions ADD COLUMN IF NOT EXISTS wrong_questions TEXT DEFAULT '[]';")
+    cursor.execute("ALTER TABLE submissions ADD COLUMN IF NOT EXISTS is_late BOOLEAN DEFAULT FALSE;")
+    cursor.execute("ALTER TABLE submissions ADD COLUMN IF NOT EXISTS attempts INTEGER DEFAULT 1;")
+    cursor.execute("ALTER TABLE submissions ADD COLUMN IF NOT EXISTS time_taken INTEGER DEFAULT 0;")
     
     cursor.execute("ALTER TABLE exams ADD COLUMN IF NOT EXISTS pdf_url TEXT DEFAULT '';")
     cursor.execute("ALTER TABLE exams ADD COLUMN IF NOT EXISTS content TEXT DEFAULT '';")
     cursor.execute("ALTER TABLE exams ADD COLUMN IF NOT EXISTS due_date TEXT DEFAULT '';")
+    cursor.execute("ALTER TABLE exams ADD COLUMN IF NOT EXISTS open_time TEXT DEFAULT '';")
     cursor.execute("ALTER TABLE exams ADD COLUMN IF NOT EXISTS duration_minutes INTEGER DEFAULT 60;")
     cursor.execute("ALTER TABLE exams ADD COLUMN IF NOT EXISTS mc_count INTEGER DEFAULT 0;")
     cursor.execute("ALTER TABLE exams ADD COLUMN IF NOT EXISTS tf_count INTEGER DEFAULT 0;")
@@ -374,6 +462,14 @@ def init_db():
 
     cursor.execute("ALTER TABLE exam_submissions ADD COLUMN IF NOT EXISTS time_taken INTEGER DEFAULT 0;")
     cursor.execute("ALTER TABLE exam_submissions ADD COLUMN IF NOT EXISTS user_id INTEGER;")
+    cursor.execute("ALTER TABLE exam_submissions ADD COLUMN IF NOT EXISTS student_id INTEGER REFERENCES students(id) ON DELETE SET NULL;")
+    cursor.execute("ALTER TABLE exam_submissions ADD COLUMN IF NOT EXISTS student_code TEXT;")
+    cursor.execute("ALTER TABLE exam_submissions ADD COLUMN IF NOT EXISTS correct_count INTEGER;")
+    cursor.execute("ALTER TABLE exam_submissions ADD COLUMN IF NOT EXISTS total_questions INTEGER;")
+    cursor.execute("ALTER TABLE exam_submissions ADD COLUMN IF NOT EXISTS answered_count INTEGER;")
+    cursor.execute("ALTER TABLE exam_submissions ADD COLUMN IF NOT EXISTS wrong_questions TEXT DEFAULT '[]';")
+    cursor.execute("ALTER TABLE exam_submissions ADD COLUMN IF NOT EXISTS is_late BOOLEAN DEFAULT FALSE;")
+    cursor.execute("ALTER TABLE exam_submissions ADD COLUMN IF NOT EXISTS attempts INTEGER DEFAULT 1;")
 
     cursor.execute("ALTER TABLE lessons ADD COLUMN IF NOT EXISTS chapter VARCHAR(100) DEFAULT 'Chương 1';")
     cursor.execute("ALTER TABLE lessons ADD COLUMN IF NOT EXISTS order_index INTEGER DEFAULT 0;")
@@ -459,8 +555,90 @@ def init_db():
         """, (admin_username, hash_password(admin_password), "Giáo viên Admin", must_change))
 
     conn.commit()
+    migrate_timestamps(conn, cursor)
+    backfill_submissions_meta(conn, cursor)
     cursor.close()
     conn.close()
+
+def backfill_submissions_meta(conn, cursor):
+    """Backfill một lần student_id/student_code và các cột thống kê bài nộp cũ."""
+    cursor.execute("SELECT 1 FROM app_flags WHERE key = %s", ("submissions_meta_backfill_v1",))
+    if cursor.fetchone():
+        return
+    # Gán student_id/student_code từ user đã liên kết
+    for tbl in ("submissions", "exam_submissions"):
+        cursor.execute(f"""
+            UPDATE {tbl} s
+            SET student_id = u.student_id,
+                student_code = st.student_code
+            FROM users u
+            JOIN students st ON st.id = u.student_id
+            WHERE s.student_id IS NULL
+              AND s.user_id = u.id
+              AND u.student_id IS NOT NULL
+        """)
+    # Tính lại correct_count, total_questions, answered_count, wrong_questions cho bài cũ chưa có
+    for sub_tbl, item_tbl, fk_col in (
+        ("submissions", "assignments", "assignment_id"),
+        ("exam_submissions", "exams", "exam_id"),
+    ):
+        cursor.execute(f"""
+            SELECT s.id, s.answer_text,
+                   i.answer_key, i.question_titles, i.mc_count, i.tf_count, i.sa_count,
+                   i.mc_score_per_q, i.tf_score_1, i.tf_score_2, i.tf_score_3, i.tf_score_4, i.sa_score_per_q
+            FROM {sub_tbl} s
+            JOIN {item_tbl} i ON s.{fk_col} = i.id
+            WHERE s.correct_count IS NULL OR s.total_questions IS NULL
+        """)
+        rows = cursor.fetchall()
+        for r in rows:
+            meta = compute_submission_meta(r, r.get("answer_text") or "{}")
+            cursor.execute(f"""
+                UPDATE {sub_tbl}
+                SET correct_count = %s, total_questions = %s, answered_count = %s, wrong_questions = %s
+                WHERE id = %s
+            """, (meta["correct_count"], meta["total_questions"], meta["answered_count"], json.dumps(meta["wrong_questions"], ensure_ascii=False), r["id"]))
+    cursor.execute("INSERT INTO app_flags (key) VALUES (%s) ON CONFLICT (key) DO NOTHING", ("submissions_meta_backfill_v1",))
+    conn.commit()
+
+def migrate_timestamps(conn, cursor):
+    """Chuyển đổi một lần các cột timestamp without time zone sang TIMESTAMPTZ dựa trên SHOW timezone."""
+    cursor.execute("SHOW timezone")
+    tz_row = cursor.fetchone()
+    db_tz = (list(tz_row.values())[0] if isinstance(tz_row, dict) else tz_row[0]) if tz_row else "UTC"
+    if not re.fullmatch(r'[A-Za-z0-9_/\+\-]+', str(db_tz)):
+        db_tz = "UTC"
+
+    targets = [
+        ("users", "created_at", True),
+        ("users", "last_login", False),
+        ("submissions", "created_at", True),
+        ("exam_submissions", "created_at", True),
+        ("lessons", "created_at", True),
+        ("formulas", "created_at", True),
+        ("app_flags", "applied_at", True),
+    ]
+    converted_any = False
+    for table_name, col_name, has_default_now in targets:
+        cursor.execute("""
+            SELECT data_type FROM information_schema.columns
+            WHERE table_schema = current_schema() AND table_name = %s AND column_name = %s
+        """, (table_name, col_name))
+        col_info = cursor.fetchone()
+        if col_info and col_info.get("data_type") == "timestamp without time zone":
+            cursor.execute(f"SELECT COUNT(*) AS cnt FROM {table_name} WHERE {col_name} IS NOT NULL")
+            row_cnt = cursor.fetchone()["cnt"]
+            cursor.execute(f"""
+                ALTER TABLE {table_name}
+                ALTER COLUMN {col_name} TYPE TIMESTAMPTZ
+                USING {col_name} AT TIME ZONE %s
+            """, (db_tz,))
+            if has_default_now:
+                cursor.execute(f"ALTER TABLE {table_name} ALTER COLUMN {col_name} SET DEFAULT now()")
+            print(f"[MIGRATION] Đã chuyển {table_name}.{col_name} sang TIMESTAMPTZ (tz gốc: {db_tz}, {row_cnt} dòng)")
+            converted_any = True
+    if converted_any:
+        conn.commit()
 
 try:
     init_db()
@@ -522,6 +700,48 @@ def sanitize_question_titles(titles_raw: str, mc_count: int, tf_count: int, sa_c
             clean_sa[str(i)] = val
 
     return json.dumps({"mc": clean_mc, "tf": clean_tf, "sa": clean_sa}, ensure_ascii=False)
+
+def _parse_sa_number(val: str) -> Optional[float]:
+    """Chuyển chuỗi số hoặc phân số a/b sang float."""
+    if not val:
+        return None
+    try:
+        if "/" in val:
+            parts = val.split("/")
+            if len(parts) == 2 and parts[0] and parts[1]:
+                denom = float(parts[1])
+                if denom == 0:
+                    return None
+                return float(parts[0]) / denom
+            return None
+        return float(val)
+    except Exception:
+        return None
+
+def _normalize_sa_token(raw: Any) -> str:
+    s = str(raw if raw is not None else "").strip()
+    s = s.replace("−", "-").replace("–", "-").replace(",", ".")
+    s = re.sub(r"\s+", "", s)
+    return s
+
+def sa_equal(correct_raw: Any, student_raw: Any) -> bool:
+    """So sánh câu trả lời ngắn: chấp nhận nhiều đáp án ngăn bởi ';', số thập phân/phân số, dấu phẩy/chấm, dấu trừ Unicode."""
+    s_norm = _normalize_sa_token(student_raw)
+    c_raw = str(correct_raw if correct_raw is not None else "")
+    if not c_raw.strip() or not s_norm:
+        return False
+    s_num = _parse_sa_number(s_norm)
+    for part in c_raw.split(";"):
+        k_norm = _normalize_sa_token(part)
+        if not k_norm:
+            continue
+        k_num = _parse_sa_number(k_norm)
+        if k_num is not None and s_num is not None:
+            if math.isclose(k_num, s_num, rel_tol=1e-9, abs_tol=1e-9):
+                return True
+        elif k_norm.lower() == s_norm.lower():
+            return True
+    return False
 
 def calculate_submission_score_details(
     answer_key_raw: str,
@@ -594,9 +814,7 @@ def calculate_submission_score_details(
         if not correct_val:
             continue
         student_val = sa_ans.get(q_num, "")
-        k_str = str(correct_val).strip().lower().replace(",", ".")
-        s_str = str(student_val).strip().lower().replace(",", ".")
-        if k_str == s_str and k_str != "":
+        if sa_equal(correct_val, student_val):
             raw_score += float(sa_score_per_q)
 
     raw_score = round(raw_score, 2)
@@ -698,9 +916,7 @@ def build_detailed_breakdown(
         q_str = str(i)
         c_ans = sa_key.get(q_str, "")
         s_ans = sa_ans.get(q_str, "")
-        k_str = str(c_ans).strip().lower().replace(",", ".")
-        s_str = str(s_ans).strip().lower().replace(",", ".")
-        is_corr = bool(c_ans and k_str == s_str and k_str != "")
+        is_corr = sa_equal(c_ans, s_ans)
         q_label = str(sa_titles.get(q_str, "")).strip() or f"Câu {i}"
         sa_detail.append({
             "question": q_label,
@@ -867,11 +1083,11 @@ def compute_item_statistics(item: dict, submissions: list) -> dict:
     # 3. Trả lời ngắn / Điền số (Câu 1 .. N)
     for i in range(1, sa_count + 1):
         q_str = str(i)
-        c_ans = str(sa_key.get(q_str, "")).strip().lower().replace(",", ".")
+        c_ans = sa_key.get(q_str, "")
         corr_cnt = 0
         for p in parsed_subs:
-            s_ans = str(p.get("sa", {}).get(q_str, "")).strip().lower().replace(",", ".")
-            if c_ans and s_ans == c_ans and c_ans != "":
+            s_ans = p.get("sa", {}).get(q_str, "")
+            if sa_equal(c_ans, s_ans):
                 corr_cnt += 1
         pct = round(corr_cnt / total_submissions * 100, 1)
         q_label = str(sa_titles.get(q_str, "")).strip() or f"Câu {i}"
@@ -911,6 +1127,77 @@ def compute_item_statistics(item: dict, submissions: list) -> dict:
         "high_correct": high_candidates[:15],
         "all_questions": questions_stat
     }
+
+def compute_submission_meta(item: dict, student_answers_raw: str) -> dict:
+    """Tính số câu đúng, tổng đơn vị câu/ý, số đã trả lời, danh sách nhãn câu sai."""
+    breakdown = build_detailed_breakdown(
+        item.get("answer_key") or "{}",
+        student_answers_raw or "{}",
+        int(item.get("mc_count") or 0),
+        int(item.get("tf_count") or 0),
+        int(item.get("sa_count") or 0),
+        mc_score_per_q=float(item.get("mc_score_per_q") or 0.25),
+        tf_score_1=float(item.get("tf_score_1") or 0.10),
+        tf_score_2=float(item.get("tf_score_2") or 0.25),
+        tf_score_3=float(item.get("tf_score_3") or 0.50),
+        tf_score_4=float(item.get("tf_score_4") or 1.00),
+        sa_score_per_q=float(item.get("sa_score_per_q") or 0.50),
+        question_titles_raw=item.get("question_titles") or "{}"
+    )
+    correct_count = 0
+    total_questions = 0
+    answered_count = 0
+    wrong_questions = []
+
+    for q in breakdown.get("mc", []):
+        total_questions += 1
+        if str(q.get("student_answer") or "").strip():
+            answered_count += 1
+        if q.get("is_correct"):
+            correct_count += 1
+        else:
+            wrong_questions.append(q.get("question") or "")
+
+    for q in breakdown.get("tf", []):
+        q_label = q.get("question") or ""
+        for sub in q.get("subs", []):
+            total_questions += 1
+            if str(sub.get("student_answer") or "").strip():
+                answered_count += 1
+            if sub.get("is_correct"):
+                correct_count += 1
+            else:
+                wrong_questions.append(f"{q_label} ({sub.get('sub_question') or ''})")
+
+    for q in breakdown.get("sa", []):
+        total_questions += 1
+        if str(q.get("student_answer") or "").strip():
+            answered_count += 1
+        if q.get("is_correct"):
+            correct_count += 1
+        else:
+            wrong_questions.append(q.get("question") or "")
+
+    return {
+        "correct_count": correct_count,
+        "total_questions": total_questions,
+        "answered_count": answered_count,
+        "wrong_questions": wrong_questions,
+    }
+
+def is_late_submission(due_date_str: Optional[str], submitted_at: Optional[datetime] = None) -> bool:
+    due_dt = parse_vn_local(due_date_str)
+    if not due_dt:
+        return False
+    ref = submitted_at or now_vn()
+    return ref > due_dt
+
+def _get_student_code(cursor, student_id: Optional[int]) -> Optional[str]:
+    if not student_id:
+        return None
+    cursor.execute("SELECT student_code FROM students WHERE id = %s", (student_id,))
+    row = cursor.fetchone()
+    return row["student_code"] if row else None
 
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
@@ -1018,7 +1305,7 @@ def login(u: UserLogin, request: Request, response: Response):
         cursor.execute("""
             UPDATE users
             SET visit_count = COALESCE(visit_count, 0) + 1,
-                last_login = CURRENT_TIMESTAMP
+                last_login = now()
             WHERE id = %s
             RETURNING visit_count
         """, (user["id"],))
@@ -1037,7 +1324,9 @@ def logout(response: Response):
 
 @app.get("/api/me")
 def get_me(user: dict = Depends(get_current_user)):
-    return serialize_user_session(user)
+    data = serialize_user_session(user)
+    data["server_time"] = now_vn().isoformat()
+    return data
 
 @app.post("/api/users/change-password")
 def change_password(
@@ -1172,12 +1461,28 @@ def update_user(user_id: int, u: UserUpdate, teacher: dict = Depends(require_tea
                 SET full_name = %s, role = %s, status = %s, student_id = %s, token_version = %s
                 WHERE id = %s
             """, (new_full_name, new_role, new_status, new_student_id, new_tv, user_id))
+            assigned_count = 0
+            # Khi liên kết tài khoản với học sinh, tự gán các bài nộp cũ của user đó (student_id đang NULL)
+            if new_student_id and new_student_id != target["student_id"]:
+                st_code = _get_student_code(cursor, new_student_id)
+                cursor.execute("""
+                    UPDATE submissions
+                    SET student_id = %s, student_code = %s
+                    WHERE user_id = %s AND student_id IS NULL
+                """, (new_student_id, st_code, user_id))
+                assigned_count += cursor.rowcount
+                cursor.execute("""
+                    UPDATE exam_submissions
+                    SET student_id = %s, student_code = %s
+                    WHERE user_id = %s AND student_id IS NULL
+                """, (new_student_id, st_code, user_id))
+                assigned_count += cursor.rowcount
             conn.commit()
         except psycopg2.errors.UniqueViolation:
             conn.rollback()
             raise HTTPException(status_code=400, detail="Học sinh này đã được liên kết với tài khoản khác")
 
-    return {"message": "Đã cập nhật thông tin tài khoản"}
+    return {"message": "Đã cập nhật thông tin tài khoản", "assigned_submissions": assigned_count}
 
 @app.post("/api/users/{user_id}/approve")
 def approve_user(user_id: int, teacher: dict = Depends(require_teacher)):
@@ -1243,13 +1548,17 @@ class StudentCreate(BaseModel):
     full_name: str
     dob: Optional[str] = ""
     status: Optional[str] = "Active"
+    note: Optional[str] = ""
+    fee_per_session: Optional[int] = None
 
 @app.post("/api/students")
 def create_student(s: StudentCreate, teacher: dict = Depends(require_teacher)):
     with db() as (conn, cursor):
         try:
-            cursor.execute("INSERT INTO students (student_code, full_name, dob, status) VALUES (%s, %s, %s, %s)",
-                           (s.student_code, s.full_name, s.dob, s.status))
+            cursor.execute("""
+                INSERT INTO students (student_code, full_name, dob, status, note, fee_per_session)
+                VALUES (%s, %s, %s, %s, %s, %s)
+            """, (s.student_code.strip(), s.full_name.strip(), s.dob or "", s.status or "Active", s.note or "", s.fee_per_session))
             conn.commit()
         except psycopg2.errors.UniqueViolation:
             conn.rollback()
@@ -1259,20 +1568,369 @@ def create_student(s: StudentCreate, teacher: dict = Depends(require_teacher)):
 @app.put("/api/students/{student_id}")
 def update_student(student_id: int, s: StudentCreate, teacher: dict = Depends(require_teacher)):
     with db() as (conn, cursor):
-        cursor.execute("""
-            UPDATE students
-            SET student_code = %s, full_name = %s, dob = %s, status = %s
-            WHERE id = %s
-        """, (s.student_code, s.full_name, s.dob, s.status, student_id))
-        conn.commit()
+        try:
+            cursor.execute("""
+                UPDATE students
+                SET student_code = %s, full_name = %s, dob = %s, status = %s, note = %s, fee_per_session = %s
+                WHERE id = %s
+            """, (s.student_code.strip(), s.full_name.strip(), s.dob or "", s.status or "Active", s.note or "", s.fee_per_session, student_id))
+            if cursor.rowcount == 0:
+                raise HTTPException(status_code=404, detail="Không tìm thấy học sinh")
+            conn.commit()
+        except psycopg2.errors.UniqueViolation:
+            conn.rollback()
+            raise HTTPException(status_code=400, detail="Mã học sinh đã tồn tại")
     return {"message": "Đã cập nhật thông tin học sinh"}
 
 @app.delete("/api/students/{student_id}")
 def delete_student(student_id: int, teacher: dict = Depends(require_teacher)):
     with db() as (conn, cursor):
+        cursor.execute("SELECT COUNT(*) AS cnt FROM attendance WHERE student_id = %s", (student_id,))
+        att_cnt = int(cursor.fetchone()["cnt"])
+        cursor.execute("SELECT COUNT(*) AS cnt FROM submissions WHERE student_id = %s", (student_id,))
+        sub_cnt = int(cursor.fetchone()["cnt"])
+        cursor.execute("SELECT COUNT(*) AS cnt FROM exam_submissions WHERE student_id = %s", (student_id,))
+        ex_cnt = int(cursor.fetchone()["cnt"])
+        pay_cnt = 0
+        cursor.execute("SELECT to_regclass('public.tuition_payments') AS tbl")
+        if cursor.fetchone().get("tbl"):
+            cursor.execute("SELECT COUNT(*) AS cnt FROM tuition_payments WHERE student_id = %s", (student_id,))
+            pay_cnt = int(cursor.fetchone()["cnt"])
+        if att_cnt > 0 or sub_cnt > 0 or ex_cnt > 0 or pay_cnt > 0:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "message": "Học sinh đã có dữ liệu lịch sử, không thể xóa hẳn. Nên chuyển sang trạng thái Nghỉ học.",
+                    "attendance_count": att_cnt,
+                    "submission_count": sub_cnt + ex_cnt,
+                    "payment_count": pay_cnt,
+                }
+            )
         cursor.execute("DELETE FROM students WHERE id = %s", (student_id,))
         conn.commit()
     return {"message": "Đã xóa học sinh"}
+
+def _build_student_profile(cursor, student_id: int, include_note: bool = True) -> dict:
+    cursor.execute("SELECT * FROM students WHERE id = %s", (student_id,))
+    st = cursor.fetchone()
+    if not st:
+        raise HTTPException(status_code=404, detail="Không tìm thấy học sinh")
+    st_dict = dict(st)
+    if not include_note:
+        st_dict.pop("note", None)
+
+    cursor.execute("""
+        SELECT id, username, full_name, status, last_login, visit_count
+        FROM users WHERE student_id = %s LIMIT 1
+    """, (student_id,))
+    acc_row = cursor.fetchone()
+    account = dict(acc_row) if acc_row else None
+
+    # Bài tập về nhà
+    cursor.execute("SELECT id, title, due_date, mc_count, tf_count, sa_count FROM assignments ORDER BY id DESC")
+    assignments = cursor.fetchall()
+    cursor.execute("""
+        SELECT id, assignment_id, raw_score, max_score, score, time_taken, created_at,
+               correct_count, total_questions, answered_count, wrong_questions, is_late, attempts
+        FROM submissions WHERE student_id = %s
+    """, (student_id,))
+    hw_sub_map = {r["assignment_id"]: dict(r) for r in cursor.fetchall()}
+
+    hw_items = []
+    hw_scores = []
+    missing_count = 0
+    series = []
+    for a in assignments:
+        sub = hw_sub_map.get(a["id"])
+        if sub:
+            sc = float(sub["score"] or 0)
+            hw_scores.append(sc)
+            created_iso = sub["created_at"].isoformat() if hasattr(sub.get("created_at"), "isoformat") else str(sub.get("created_at") or "")
+            series.append({
+                "type": "hw",
+                "title": a["title"],
+                "score": sc,
+                "date": created_iso,
+                "is_late": bool(sub.get("is_late")),
+            })
+            hw_items.append({
+                "assignment_id": a["id"],
+                "title": a["title"],
+                "due_date": a.get("due_date") or "",
+                "status": "Nộp trễ" if sub.get("is_late") else "Đã nộp",
+                "is_late": bool(sub.get("is_late")),
+                "raw_score": float(sub["raw_score"] or 0),
+                "max_score": float(sub["max_score"] or 0),
+                "score": sc,
+                "time_taken": int(sub.get("time_taken") or 0),
+                "correct_count": sub.get("correct_count"),
+                "total_questions": sub.get("total_questions"),
+                "attempts": int(sub.get("attempts") or 1),
+                "submitted_at": created_iso,
+                "submission_id": sub["id"],
+            })
+        else:
+            missing_count += 1
+            hw_items.append({
+                "assignment_id": a["id"],
+                "title": a["title"],
+                "due_date": a.get("due_date") or "",
+                "status": "Chưa nộp",
+                "is_late": False,
+                "raw_score": None,
+                "max_score": None,
+                "score": None,
+                "time_taken": 0,
+                "correct_count": None,
+                "total_questions": None,
+                "attempts": 0,
+                "submitted_at": None,
+                "submission_id": None,
+            })
+
+    # Đề kiểm tra
+    cursor.execute("SELECT id, title, due_date, duration_minutes FROM exams ORDER BY id DESC")
+    exams = cursor.fetchall()
+    cursor.execute("""
+        SELECT id, exam_id, raw_score, max_score, score, time_taken, created_at,
+               correct_count, total_questions, answered_count, wrong_questions, is_late, attempts
+        FROM exam_submissions WHERE student_id = %s
+    """, (student_id,))
+    ex_sub_map = {r["exam_id"]: dict(r) for r in cursor.fetchall()}
+
+    exam_items = []
+    exam_scores = []
+    for e in exams:
+        sub = ex_sub_map.get(e["id"])
+        if sub:
+            sc = float(sub["score"] or 0)
+            exam_scores.append(sc)
+            created_iso = sub["created_at"].isoformat() if hasattr(sub.get("created_at"), "isoformat") else str(sub.get("created_at") or "")
+            series.append({
+                "type": "exam",
+                "title": e["title"],
+                "score": sc,
+                "date": created_iso,
+                "is_late": bool(sub.get("is_late")),
+            })
+            exam_items.append({
+                "exam_id": e["id"],
+                "title": e["title"],
+                "due_date": e.get("due_date") or "",
+                "status": "Nộp trễ" if sub.get("is_late") else "Đã nộp",
+                "is_late": bool(sub.get("is_late")),
+                "raw_score": float(sub["raw_score"] or 0),
+                "max_score": float(sub["max_score"] or 0),
+                "score": sc,
+                "time_taken": int(sub.get("time_taken") or 0),
+                "correct_count": sub.get("correct_count"),
+                "total_questions": sub.get("total_questions"),
+                "attempts": int(sub.get("attempts") or 1),
+                "submitted_at": created_iso,
+                "submission_id": sub["id"],
+            })
+        else:
+            missing_count += 1
+            exam_items.append({
+                "exam_id": e["id"],
+                "title": e["title"],
+                "due_date": e.get("due_date") or "",
+                "status": "Chưa nộp",
+                "is_late": False,
+                "raw_score": None,
+                "max_score": None,
+                "score": None,
+                "time_taken": 0,
+                "correct_count": None,
+                "total_questions": None,
+                "attempts": 0,
+                "submitted_at": None,
+                "submission_id": None,
+            })
+
+    series.sort(key=lambda x: x.get("date") or "")
+
+    # Điểm danh theo tháng
+    cursor.execute("SELECT date, status FROM attendance WHERE student_id = %s ORDER BY date DESC", (student_id,))
+    att_rows = cursor.fetchall()
+    att_by_month: Dict[str, dict] = {}
+    present_count = 0
+    absent_dates = []
+    for r in att_rows:
+        d_str = r["date"]
+        m_key = d_str[:7] if d_str and len(d_str) >= 7 else "Khác"
+        if m_key not in att_by_month:
+            att_by_month[m_key] = {"month": m_key, "present": 0, "excused": 0, "unexcused": 0, "total": 0, "records": []}
+        att_by_month[m_key]["total"] += 1
+        att_by_month[m_key]["records"].append({"date": d_str, "status": r["status"]})
+        if r["status"] == "Có mặt":
+            att_by_month[m_key]["present"] += 1
+            present_count += 1
+        elif r["status"] == "Vắng phép":
+            att_by_month[m_key]["excused"] += 1
+            absent_dates.append({"date": d_str, "status": r["status"]})
+        elif r["status"] == "Vắng không phép":
+            att_by_month[m_key]["unexcused"] += 1
+            absent_dates.append({"date": d_str, "status": r["status"]})
+    total_sessions = len(att_rows)
+    att_rate = round((present_count / total_sessions) * 100) if total_sessions > 0 else 100
+
+    # Học phí (sẽ được tính đầy đủ nếu có bảng tuition_payments ở phần D)
+    tuition_info = {"months": [], "payments": [], "total_debt": 0}
+    if "_compute_student_tuition" in globals():
+        tuition_info = globals()["_compute_student_tuition"](cursor, student_id)
+
+    avg_hw = round(sum(hw_scores) / len(hw_scores), 2) if hw_scores else None
+    avg_exam = round(sum(exam_scores) / len(exam_scores), 2) if exam_scores else None
+
+    return {
+        "student": st_dict,
+        "account": account,
+        "stats": {
+            "avg_hw_score": avg_hw,
+            "avg_exam_score": avg_exam,
+            "attendance_rate": att_rate,
+            "present_count": present_count,
+            "total_sessions": total_sessions,
+            "missing_count": missing_count,
+            "total_debt": tuition_info.get("total_debt", 0),
+        },
+        "hw_items": hw_items,
+        "exam_items": exam_items,
+        "attendance": sorted(att_by_month.values(), key=lambda x: x["month"], reverse=True),
+        "absent_dates": absent_dates,
+        "series": series,
+        "tuition": tuition_info,
+    }
+
+@app.get("/api/students/{student_id}/profile")
+def get_student_profile(student_id: int, teacher: dict = Depends(require_teacher)):
+    with db() as (conn, cursor):
+        return _build_student_profile(cursor, student_id, include_note=True)
+
+@app.get("/api/students/summary")
+def get_students_summary(teacher: dict = Depends(require_teacher)):
+    """Tóm tắt cho bảng Danh sách học sinh (tài khoản, điểm TB, chuyên cần, nợ học phí)."""
+    with db() as (conn, cursor):
+        cursor.execute("SELECT * FROM students ORDER BY student_code ASC")
+        students = [dict(r) for r in cursor.fetchall()]
+
+        cursor.execute("SELECT id, student_id, username, status, last_login FROM users WHERE student_id IS NOT NULL")
+        user_by_st = {r["student_id"]: dict(r) for r in cursor.fetchall()}
+
+        cursor.execute("""
+            SELECT student_id, ROUND(AVG(score)::numeric, 2) AS avg_hw, COUNT(*) AS cnt
+            FROM submissions WHERE student_id IS NOT NULL GROUP BY student_id
+        """)
+        hw_by_st = {r["student_id"]: (float(r["avg_hw"]), int(r["cnt"])) for r in cursor.fetchall()}
+
+        cursor.execute("""
+            SELECT student_id, ROUND(AVG(score)::numeric, 2) AS avg_ex, COUNT(*) AS cnt
+            FROM exam_submissions WHERE student_id IS NOT NULL GROUP BY student_id
+        """)
+        ex_by_st = {r["student_id"]: (float(r["avg_ex"]), int(r["cnt"])) for r in cursor.fetchall()}
+
+        cursor.execute("""
+            SELECT student_id,
+                   COUNT(*) AS total,
+                   SUM(CASE WHEN status = 'Có mặt' THEN 1 ELSE 0 END) AS present
+            FROM attendance GROUP BY student_id
+        """)
+        att_by_st = {r["student_id"]: (int(r["present"]), int(r["total"])) for r in cursor.fetchall()}
+
+        result = []
+        for s in students:
+            sid = s["id"]
+            acc = user_by_st.get(sid)
+            hw_avg, hw_cnt = hw_by_st.get(sid, (None, 0))
+            ex_avg, ex_cnt = ex_by_st.get(sid, (None, 0))
+            pres, tot = att_by_st.get(sid, (0, 0))
+            att_rate = round((pres / tot) * 100) if tot > 0 else None
+            total_debt = 0
+            if "_compute_student_tuition" in globals():
+                total_debt = globals()["_compute_student_tuition"](cursor, sid).get("total_debt", 0)
+            result.append({
+                **s,
+                "account_linked": bool(acc),
+                "account_username": acc["username"] if acc else None,
+                "avg_hw_score": hw_avg,
+                "hw_count": hw_cnt,
+                "avg_exam_score": ex_avg,
+                "exam_count": ex_cnt,
+                "attendance_rate": att_rate,
+                "present_count": pres,
+                "total_sessions": tot,
+                "total_debt": total_debt,
+            })
+    return result
+
+@app.get("/api/me/profile")
+def get_my_profile(user: dict = Depends(get_current_user)):
+    if not user.get("student_id"):
+        return {
+            "linked": False,
+            "student": None,
+            "account": serialize_user_session(user),
+            "stats": {"avg_hw_score": None, "avg_exam_score": None, "attendance_rate": None, "present_count": 0, "total_sessions": 0, "missing_count": 0, "total_debt": 0},
+            "hw_items": [], "exam_items": [], "attendance": [], "absent_dates": [], "series": [], "tuition": {"months": [], "payments": [], "total_debt": 0},
+        }
+    with db() as (conn, cursor):
+        prof = _build_student_profile(cursor, user["student_id"], include_note=False)
+        prof["linked"] = True
+        return prof
+
+class AssignStudentBody(BaseModel):
+    student_id: int
+
+@app.get("/api/unassigned-submissions")
+def get_unassigned_submissions(teacher: dict = Depends(require_teacher)):
+    with db() as (conn, cursor):
+        cursor.execute("""
+            SELECT s.id, 'assignment' AS type, s.assignment_id AS item_id, a.title AS item_title,
+                   s.student_name, s.score, s.created_at, s.user_id
+            FROM submissions s
+            LEFT JOIN assignments a ON a.id = s.assignment_id
+            WHERE s.student_id IS NULL
+            ORDER BY s.created_at DESC
+        """)
+        hw = [dict(r) for r in cursor.fetchall()]
+        cursor.execute("""
+            SELECT s.id, 'exam' AS type, s.exam_id AS item_id, e.title AS item_title,
+                   s.student_name, s.score, s.created_at, s.user_id
+            FROM exam_submissions s
+            LEFT JOIN exams e ON e.id = s.exam_id
+            WHERE s.student_id IS NULL
+            ORDER BY s.created_at DESC
+        """)
+        ex = [dict(r) for r in cursor.fetchall()]
+        items = hw + ex
+        for it in items:
+            it["score"] = float(it["score"] or 0)
+        return items
+
+@app.put("/api/submissions/{submission_id}/student")
+def assign_hw_submission_student(submission_id: int, body: AssignStudentBody, teacher: dict = Depends(require_teacher)):
+    with db() as (conn, cursor):
+        st_code = _get_student_code(cursor, body.student_id)
+        if not st_code:
+            raise HTTPException(status_code=404, detail="Không tìm thấy học sinh")
+        cursor.execute("UPDATE submissions SET student_id = %s, student_code = %s WHERE id = %s", (body.student_id, st_code, submission_id))
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Không tìm thấy bài nộp")
+        conn.commit()
+    return {"message": "Đã gắn học sinh cho bài nộp"}
+
+@app.put("/api/exam_submissions/{submission_id}/student")
+def assign_exam_submission_student(submission_id: int, body: AssignStudentBody, teacher: dict = Depends(require_teacher)):
+    with db() as (conn, cursor):
+        st_code = _get_student_code(cursor, body.student_id)
+        if not st_code:
+            raise HTTPException(status_code=404, detail="Không tìm thấy học sinh")
+        cursor.execute("UPDATE exam_submissions SET student_id = %s, student_code = %s WHERE id = %s", (body.student_id, st_code, submission_id))
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Không tìm thấy bài nộp")
+        conn.commit()
+    return {"message": "Đã gắn học sinh cho bài kiểm tra"}
 
 # --- ĐIỂM DANH ---
 @app.get("/api/attendance")
@@ -1692,17 +2350,18 @@ def delete_assignment(assignment_id: int, teacher: dict = Depends(require_teache
 
 @app.get("/api/submissions")
 def get_submissions(assignment_id: Optional[int] = None, user: dict = Depends(get_current_user)):
+    cols = "id, assignment_id, user_id, student_id, student_code, student_name, raw_score, max_score, score, correct_count, total_questions, answered_count, wrong_questions, is_late, attempts, time_taken, created_at"
     with db() as (conn, cursor):
         if user["role"] == "teacher":
             if assignment_id:
-                cursor.execute("SELECT * FROM submissions WHERE assignment_id = %s ORDER BY score DESC, id DESC", (assignment_id,))
+                cursor.execute(f"SELECT {cols} FROM submissions WHERE assignment_id = %s ORDER BY score DESC, id DESC", (assignment_id,))
             else:
-                cursor.execute("SELECT * FROM submissions ORDER BY id DESC")
+                cursor.execute(f"SELECT {cols} FROM submissions ORDER BY id DESC")
         else:
             if assignment_id:
-                cursor.execute("SELECT * FROM submissions WHERE assignment_id = %s AND user_id = %s ORDER BY score DESC, id DESC", (assignment_id, user["id"]))
+                cursor.execute(f"SELECT {cols} FROM submissions WHERE assignment_id = %s AND user_id = %s ORDER BY score DESC, id DESC", (assignment_id, user["id"]))
             else:
-                cursor.execute("SELECT * FROM submissions WHERE user_id = %s ORDER BY id DESC", (user["id"],))
+                cursor.execute(f"SELECT {cols} FROM submissions WHERE user_id = %s ORDER BY id DESC", (user["id"],))
         rows = cursor.fetchall()
     
     res = []
@@ -1711,6 +2370,9 @@ def get_submissions(assignment_id: Optional[int] = None, user: dict = Depends(ge
         item["raw_score"] = float(item["raw_score"]) if item.get("raw_score") is not None else 0.0
         item["max_score"] = float(item["max_score"]) if item.get("max_score") is not None else 0.0
         item["score"] = float(item["score"]) if item.get("score") is not None else 0.0
+        item["time_taken"] = int(item["time_taken"]) if item.get("time_taken") is not None else 0
+        item["is_late"] = bool(item.get("is_late"))
+        item["attempts"] = int(item["attempts"] or 1)
         res.append(item)
     return res
 
@@ -1773,6 +2435,7 @@ class SubmissionCreate(BaseModel):
     assignment_id: int
     student_name: Optional[str] = ""  # Bỏ qua, luôn lấy từ user hiện tại
     answer_text: str
+    time_taken: Optional[int] = 0
 
 @app.post("/api/submissions")
 def create_submission(s: SubmissionCreate, user: dict = Depends(get_current_user)):
@@ -1795,32 +2458,69 @@ def create_submission(s: SubmissionCreate, user: dict = Depends(get_current_user
             tf_score_4=assign.get("tf_score_4", 1.00),
             sa_score_per_q=assign.get("sa_score_per_q", 0.50)
         )
+        meta = compute_submission_meta(dict(assign), s.answer_text)
+        wrong_json = json.dumps(meta["wrong_questions"], ensure_ascii=False)
+        st_id = user.get("student_id")
+        st_code = _get_student_code(cursor, st_id)
+        late = is_late_submission(assign.get("due_date"))
+        time_taken = max(0, int(s.time_taken or 0))
 
         # Upsert theo (assignment_id, user_id); nếu bài cũ chưa có user_id thì fallback theo tên
-        cursor.execute("SELECT id FROM submissions WHERE assignment_id = %s AND user_id = %s",
+        cursor.execute("SELECT id, COALESCE(attempts, 1) AS attempts FROM submissions WHERE assignment_id = %s AND user_id = %s",
                        (s.assignment_id, user["id"]))
         existing = cursor.fetchone()
         if not existing:
             cursor.execute("""
-                SELECT id FROM submissions
+                SELECT id, COALESCE(attempts, 1) AS attempts FROM submissions
                 WHERE assignment_id = %s AND user_id IS NULL AND lower(trim(student_name)) = lower(trim(%s))
             """, (s.assignment_id, user["full_name"]))
             existing = cursor.fetchone()
 
         if existing:
+            attempts = int(existing["attempts"] or 1) + 1
+            sub_id = existing["id"]
             cursor.execute("""
                 UPDATE submissions
-                SET user_id=%s, student_name=%s, answer_text=%s, raw_score=%s, max_score=%s, score=%s, created_at=CURRENT_TIMESTAMP
+                SET user_id=%s, student_id=%s, student_code=%s, student_name=%s, answer_text=%s,
+                    raw_score=%s, max_score=%s, score=%s,
+                    correct_count=%s, total_questions=%s, answered_count=%s, wrong_questions=%s,
+                    is_late=%s, attempts=%s, time_taken=%s, created_at=now()
                 WHERE id=%s
-            """, (user["id"], user["full_name"], s.answer_text, raw_score, max_score, score_10, existing["id"]))
+            """, (user["id"], st_id, st_code, user["full_name"], s.answer_text,
+                  raw_score, max_score, score_10,
+                  meta["correct_count"], meta["total_questions"], meta["answered_count"], wrong_json,
+                  late, attempts, time_taken, sub_id))
         else:
+            attempts = 1
             cursor.execute("""
-                INSERT INTO submissions (assignment_id, user_id, student_name, answer_text, raw_score, max_score, score)
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
-            """, (s.assignment_id, user["id"], user["full_name"], s.answer_text, raw_score, max_score, score_10))
+                INSERT INTO submissions (assignment_id, user_id, student_id, student_code, student_name, answer_text,
+                                         raw_score, max_score, score, correct_count, total_questions, answered_count,
+                                         wrong_questions, is_late, attempts, time_taken, created_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())
+                RETURNING id
+            """, (s.assignment_id, user["id"], st_id, st_code, user["full_name"], s.answer_text,
+                  raw_score, max_score, score_10,
+                  meta["correct_count"], meta["total_questions"], meta["answered_count"],
+                  wrong_json, late, attempts, time_taken))
+            sub_id = cursor.fetchone()["id"]
 
         conn.commit()
-    return {"message": "Nộp bài thành công!", "raw_score": raw_score, "max_score": max_score, "score": score_10}
+    return {
+        "message": "Nộp bài thành công!",
+        "submission_id": sub_id,
+        "raw_score": raw_score,
+        "max_score": max_score,
+        "score": score_10,
+        "correct_count": meta["correct_count"],
+        "total_questions": meta["total_questions"],
+        "answered_count": meta["answered_count"],
+        "wrong_questions": meta["wrong_questions"],
+        "is_late": late,
+        "attempts": attempts,
+        "time_taken": time_taken,
+        "student_id": st_id,
+        "student_code": st_code,
+    }
 
 # --- ĐỀ KIỂM TRA & BÀI NỘP BÀI KIỂM TRA ---
 @app.get("/api/exams")
@@ -1849,6 +2549,7 @@ class ExamCreate(BaseModel):
     pdf_url: Optional[str] = ""
     content: Optional[str] = ""
     question_mathml: Optional[str] = ""
+    open_time: Optional[str] = ""
     due_date: Optional[str] = ""
     duration_minutes: Optional[int] = 60
     mc_count: Optional[int] = 0
@@ -1873,11 +2574,11 @@ def create_exam(e: ExamCreate, teacher: dict = Depends(require_teacher)):
         cleaned_titles = sanitize_question_titles(e.question_titles or "{}", mc_c, tf_c, sa_c)
 
         cursor.execute("""
-            INSERT INTO exams (title, pdf_url, content, question_mathml, due_date, duration_minutes, mc_count, tf_count, sa_count, answer_key,
+            INSERT INTO exams (title, pdf_url, content, question_mathml, open_time, due_date, duration_minutes, mc_count, tf_count, sa_count, answer_key,
                                mc_score_per_q, tf_score_1, tf_score_2, tf_score_3, tf_score_4, sa_score_per_q, question_titles)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """, (
-            e.title, e.pdf_url or "", e.content or "", e.question_mathml or "", e.due_date or "", e.duration_minutes or 60, mc_c, tf_c, sa_c, cleaned_key,
+            e.title, e.pdf_url or "", e.content or "", e.question_mathml or "", e.open_time or "", e.due_date or "", e.duration_minutes or 60, mc_c, tf_c, sa_c, cleaned_key,
             e.mc_score_per_q or 0.25, e.tf_score_1 or 0.10, e.tf_score_2 or 0.25,
             e.tf_score_3 or 0.50, e.tf_score_4 or 1.00, e.sa_score_per_q or 0.50, cleaned_titles
         ))
@@ -1895,12 +2596,12 @@ def update_exam(exam_id: int, e: ExamCreate, teacher: dict = Depends(require_tea
 
         cursor.execute("""
             UPDATE exams
-            SET title = %s, pdf_url = %s, content = %s, question_mathml = %s, due_date = %s, duration_minutes = %s,
+            SET title = %s, pdf_url = %s, content = %s, question_mathml = %s, open_time = %s, due_date = %s, duration_minutes = %s,
                 mc_count = %s, tf_count = %s, sa_count = %s, answer_key = %s,
                 mc_score_per_q = %s, tf_score_1 = %s, tf_score_2 = %s, tf_score_3 = %s, tf_score_4 = %s, sa_score_per_q = %s, question_titles = %s
             WHERE id = %s
         """, (
-            e.title, e.pdf_url or "", e.content or "", e.question_mathml or "", e.due_date or "", e.duration_minutes or 60, mc_c, tf_c, sa_c, cleaned_key,
+            e.title, e.pdf_url or "", e.content or "", e.question_mathml or "", e.open_time or "", e.due_date or "", e.duration_minutes or 60, mc_c, tf_c, sa_c, cleaned_key,
             e.mc_score_per_q or 0.25, e.tf_score_1 or 0.10, e.tf_score_2 or 0.25,
             e.tf_score_3 or 0.50, e.tf_score_4 or 1.00, e.sa_score_per_q or 0.50, cleaned_titles,
             exam_id
@@ -1935,17 +2636,18 @@ def delete_exam(exam_id: int, teacher: dict = Depends(require_teacher)):
 
 @app.get("/api/exam_submissions")
 def get_exam_submissions(exam_id: Optional[int] = None, user: dict = Depends(get_current_user)):
+    cols = "id, exam_id, user_id, student_id, student_code, student_name, raw_score, max_score, score, correct_count, total_questions, answered_count, wrong_questions, is_late, attempts, time_taken, created_at"
     with db() as (conn, cursor):
         if user["role"] == "teacher":
             if exam_id:
-                cursor.execute("SELECT * FROM exam_submissions WHERE exam_id = %s ORDER BY score DESC, id DESC", (exam_id,))
+                cursor.execute(f"SELECT {cols} FROM exam_submissions WHERE exam_id = %s ORDER BY score DESC, id DESC", (exam_id,))
             else:
-                cursor.execute("SELECT * FROM exam_submissions ORDER BY id DESC")
+                cursor.execute(f"SELECT {cols} FROM exam_submissions ORDER BY id DESC")
         else:
             if exam_id:
-                cursor.execute("SELECT * FROM exam_submissions WHERE exam_id = %s AND user_id = %s ORDER BY score DESC, id DESC", (exam_id, user["id"]))
+                cursor.execute(f"SELECT {cols} FROM exam_submissions WHERE exam_id = %s AND user_id = %s ORDER BY score DESC, id DESC", (exam_id, user["id"]))
             else:
-                cursor.execute("SELECT * FROM exam_submissions WHERE user_id = %s ORDER BY id DESC", (user["id"],))
+                cursor.execute(f"SELECT {cols} FROM exam_submissions WHERE user_id = %s ORDER BY id DESC", (user["id"],))
         rows = cursor.fetchall()
     
     res = []
@@ -1955,6 +2657,8 @@ def get_exam_submissions(exam_id: Optional[int] = None, user: dict = Depends(get
         item["max_score"] = float(item["max_score"]) if item.get("max_score") is not None else 0.0
         item["score"] = float(item["score"]) if item.get("score") is not None else 0.0
         item["time_taken"] = int(item["time_taken"]) if item.get("time_taken") is not None else 0
+        item["is_late"] = bool(item.get("is_late"))
+        item["attempts"] = int(item["attempts"] or 1)
         res.append(item)
     return res
 
@@ -2030,6 +2734,11 @@ def create_exam_submission(s: ExamSubmissionCreate, user: dict = Depends(get_cur
         if not ex:
             raise HTTPException(status_code=404, detail="Đề thi không tồn tại!")
 
+        # Chặn nộp trước giờ mở đề (phần C)
+        open_dt = parse_vn_local(ex.get("open_time"))
+        if open_dt and now_vn() < open_dt:
+            raise HTTPException(status_code=403, detail="Đề chưa mở")
+
         raw_score, max_score, score_10 = calculate_submission_score_details(
             ex.get("answer_key", "{}"),
             s.answer_text,
@@ -2043,32 +2752,590 @@ def create_exam_submission(s: ExamSubmissionCreate, user: dict = Depends(get_cur
             tf_score_4=ex.get("tf_score_4", 1.00),
             sa_score_per_q=ex.get("sa_score_per_q", 0.50)
         )
+        meta = compute_submission_meta(dict(ex), s.answer_text)
+        wrong_json = json.dumps(meta["wrong_questions"], ensure_ascii=False)
+        st_id = user.get("student_id")
+        st_code = _get_student_code(cursor, st_id)
+        late = is_late_submission(ex.get("due_date"))
+        time_taken = max(0, int(s.time_taken or 0))
 
         # Upsert theo (exam_id, user_id); nếu bài cũ chưa có user_id thì fallback theo tên
-        cursor.execute("SELECT id FROM exam_submissions WHERE exam_id = %s AND user_id = %s",
+        cursor.execute("SELECT id, COALESCE(attempts, 1) AS attempts FROM exam_submissions WHERE exam_id = %s AND user_id = %s",
                        (s.exam_id, user["id"]))
         existing = cursor.fetchone()
         if not existing:
             cursor.execute("""
-                SELECT id FROM exam_submissions
+                SELECT id, COALESCE(attempts, 1) AS attempts FROM exam_submissions
                 WHERE exam_id = %s AND user_id IS NULL AND lower(trim(student_name)) = lower(trim(%s))
             """, (s.exam_id, user["full_name"]))
             existing = cursor.fetchone()
 
         if existing:
+            attempts = int(existing["attempts"] or 1) + 1
+            sub_id = existing["id"]
             cursor.execute("""
                 UPDATE exam_submissions
-                SET user_id=%s, student_name=%s, answer_text=%s, raw_score=%s, max_score=%s, score=%s, time_taken=%s, created_at=CURRENT_TIMESTAMP
+                SET user_id=%s, student_id=%s, student_code=%s, student_name=%s, answer_text=%s,
+                    raw_score=%s, max_score=%s, score=%s,
+                    correct_count=%s, total_questions=%s, answered_count=%s, wrong_questions=%s,
+                    is_late=%s, attempts=%s, time_taken=%s, created_at=now()
                 WHERE id=%s
-            """, (user["id"], user["full_name"], s.answer_text, raw_score, max_score, score_10, s.time_taken or 0, existing["id"]))
+            """, (user["id"], st_id, st_code, user["full_name"], s.answer_text,
+                  raw_score, max_score, score_10,
+                  meta["correct_count"], meta["total_questions"], meta["answered_count"], wrong_json,
+                  late, attempts, time_taken, sub_id))
         else:
+            attempts = 1
             cursor.execute("""
-                INSERT INTO exam_submissions (exam_id, user_id, student_name, answer_text, raw_score, max_score, score, time_taken)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-            """, (s.exam_id, user["id"], user["full_name"], s.answer_text, raw_score, max_score, score_10, s.time_taken or 0))
+                INSERT INTO exam_submissions (exam_id, user_id, student_id, student_code, student_name, answer_text,
+                                              raw_score, max_score, score, correct_count, total_questions, answered_count,
+                                              wrong_questions, is_late, attempts, time_taken, created_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())
+                RETURNING id
+            """, (s.exam_id, user["id"], st_id, st_code, user["full_name"], s.answer_text,
+                  raw_score, max_score, score_10,
+                  meta["correct_count"], meta["total_questions"], meta["answered_count"],
+                  wrong_json, late, attempts, time_taken))
+            sub_id = cursor.fetchone()["id"]
 
         conn.commit()
-    return {"message": "Nộp bài kiểm tra thành công!", "raw_score": raw_score, "max_score": max_score, "score": score_10}
+    return {
+        "message": "Nộp bài kiểm tra thành công!",
+        "submission_id": sub_id,
+        "raw_score": raw_score,
+        "max_score": max_score,
+        "score": score_10,
+        "correct_count": meta["correct_count"],
+        "total_questions": meta["total_questions"],
+        "answered_count": meta["answered_count"],
+        "wrong_questions": meta["wrong_questions"],
+        "is_late": late,
+        "attempts": attempts,
+        "time_taken": time_taken,
+        "student_id": st_id,
+        "student_code": st_code,
+    }
+
+def regrade_item(cursor, item_type: str, item_id: int) -> int:
+    """Chấm lại toàn bộ bài nộp của một bài tập hoặc đề kiểm tra."""
+    item_tbl = "exams" if item_type == "exam" else "assignments"
+    sub_tbl = "exam_submissions" if item_type == "exam" else "submissions"
+    fk_col = "exam_id" if item_type == "exam" else "assignment_id"
+    cursor.execute(f"SELECT * FROM {item_tbl} WHERE id = %s", (item_id,))
+    item = cursor.fetchone()
+    if not item:
+        raise HTTPException(status_code=404, detail="Không tìm thấy bài tập/đề kiểm tra")
+    item_dict = dict(item)
+    cursor.execute(f"SELECT id, answer_text FROM {sub_tbl} WHERE {fk_col} = %s", (item_id,))
+    subs = cursor.fetchall()
+    for sub in subs:
+        raw_score, max_score, score_10 = calculate_submission_score_details(
+            item_dict.get("answer_key", "{}"),
+            sub["answer_text"],
+            mc_count=item_dict.get("mc_count", 0),
+            tf_count=item_dict.get("tf_count", 0),
+            sa_count=item_dict.get("sa_count", 0),
+            mc_score_per_q=float(item_dict.get("mc_score_per_q") or 0.25),
+            tf_score_1=float(item_dict.get("tf_score_1") or 0.10),
+            tf_score_2=float(item_dict.get("tf_score_2") or 0.25),
+            tf_score_3=float(item_dict.get("tf_score_3") or 0.50),
+            tf_score_4=float(item_dict.get("tf_score_4") or 1.00),
+            sa_score_per_q=float(item_dict.get("sa_score_per_q") or 0.50),
+        )
+        meta = compute_submission_meta(item_dict, sub["answer_text"])
+        cursor.execute(f"""
+            UPDATE {sub_tbl}
+            SET raw_score = %s, max_score = %s, score = %s,
+                correct_count = %s, total_questions = %s, answered_count = %s, wrong_questions = %s
+            WHERE id = %s
+        """, (raw_score, max_score, score_10, meta["correct_count"], meta["total_questions"], meta["answered_count"], json.dumps(meta["wrong_questions"], ensure_ascii=False), sub["id"]))
+    return len(subs)
+
+@app.post("/api/assignments/{assignment_id}/regrade")
+def regrade_assignment_endpoint(assignment_id: int, teacher: dict = Depends(require_teacher)):
+    with db() as (conn, cursor):
+        count = regrade_item(cursor, "assignment", assignment_id)
+        conn.commit()
+    return {"message": f"Đã chấm lại {count} bài nộp", "count": count}
+
+@app.post("/api/exams/{exam_id}/regrade")
+def regrade_exam_endpoint(exam_id: int, teacher: dict = Depends(require_teacher)):
+    with db() as (conn, cursor):
+        count = regrade_item(cursor, "exam", exam_id)
+        conn.commit()
+    return {"message": f"Đã chấm lại {count} bài kiểm tra", "count": count}
+
+# --- CÀI ĐẶT & HỌC PHÍ ---
+def _get_settings_dict(cursor) -> Dict[str, str]:
+    cursor.execute("SELECT key, value FROM app_settings")
+    return {r["key"]: (r["value"] if r["value"] is not None else "") for r in cursor.fetchall()}
+
+def _month_status(sessions: int, amount_due: int, paid: int) -> str:
+    if sessions == 0 and amount_due == 0 and paid == 0:
+        return "Không phát sinh"
+    if paid >= amount_due:
+        return "Đã đóng"
+    if paid > 0:
+        return "Đóng một phần"
+    return "Chưa đóng"
+
+def _compute_student_tuition(cursor, student_id: int, target_month: Optional[str] = None) -> dict:
+    settings = _get_settings_dict(cursor)
+    default_fee = int(settings.get("default_fee_per_session") or 0)
+    cursor.execute("SELECT fee_per_session FROM students WHERE id = %s", (student_id,))
+    st_row = cursor.fetchone()
+    st_fee = int(st_row["fee_per_session"]) if st_row and st_row.get("fee_per_session") is not None else default_fee
+
+    cursor.execute("""
+        SELECT SUBSTRING(date, 1, 7) AS m, COUNT(*) AS sessions
+        FROM attendance
+        WHERE student_id = %s AND status = 'Có mặt' AND LENGTH(date) >= 7
+        GROUP BY SUBSTRING(date, 1, 7)
+    """, (student_id,))
+    sessions_by_m = {r["m"]: int(r["sessions"]) for r in cursor.fetchall()}
+
+    cursor.execute("SELECT month, sessions, fee_per_session, amount_due, frozen FROM tuition_months WHERE student_id = %s", (student_id,))
+    frozen_map = {r["month"]: dict(r) for r in cursor.fetchall()}
+
+    cursor.execute("SELECT id, month, amount, paid_at, method, note, created_by FROM tuition_payments WHERE student_id = %s ORDER BY paid_at DESC, id DESC", (student_id,))
+    payments = [dict(r) for r in cursor.fetchall()]
+    paid_by_m: Dict[str, int] = {}
+    for p in payments:
+        m = str(p["month"]).strip()
+        paid_by_m[m] = paid_by_m.get(m, 0) + int(p["amount"] or 0)
+
+    cursor.execute("SELECT id, month, sent_at, message FROM tuition_reminders WHERE student_id = %s ORDER BY sent_at DESC, id DESC", (student_id,))
+    reminders = [dict(r) for r in cursor.fetchall()]
+
+    all_months = set(sessions_by_m.keys()) | set(frozen_map.keys()) | set(paid_by_m.keys())
+    if target_month:
+        all_months.add(target_month)
+    cur_month = now_vn().strftime("%Y-%m")
+    months_out = []
+    total_debt = 0
+    for m in sorted(all_months):
+        fm = frozen_map.get(m)
+        paid = paid_by_m.get(m, 0)
+        if fm and fm.get("frozen"):
+            sessions = int(fm["sessions"])
+            fee = int(fm["fee_per_session"])
+            amount_due = int(fm["amount_due"])
+            is_frozen = True
+        else:
+            sessions = sessions_by_m.get(m, 0)
+            fee = st_fee
+            amount_due = sessions * fee
+            is_frozen = False
+        remaining = amount_due - paid
+        total_debt += remaining
+        months_out.append({
+            "month": m,
+            "sessions": sessions,
+            "fee_per_session": fee,
+            "amount_due": amount_due,
+            "paid": paid,
+            "remaining": remaining,
+            "status": _month_status(sessions, amount_due, paid),
+            "frozen": is_frozen,
+            "is_estimated": (not is_frozen and m == cur_month and paid < amount_due),
+        })
+    months_out.sort(key=lambda x: x["month"], reverse=True)
+    return {
+        "months": months_out,
+        "payments": payments,
+        "reminders": reminders,
+        "total_debt": max(0, total_debt),
+        "balance": total_debt,
+    }
+
+@app.get("/api/settings")
+def get_settings(user: dict = Depends(get_current_user)):
+    with db() as (conn, cursor):
+        data = _get_settings_dict(cursor)
+    if user["role"] != "teacher":
+        return {
+            "bank_id": data.get("bank_id", "TPB"),
+            "bank_bin": data.get("bank_bin", "970423"),
+            "account_no": data.get("account_no", ""),
+            "account_name": data.get("account_name", ""),
+            "memo_template": data.get("memo_template", "CK HP HSA T{thang}"),
+            "show_tuition_to_students": data.get("show_tuition_to_students", "true"),
+        }
+    return data
+
+@app.put("/api/settings")
+def update_settings(payload: Dict[str, Any], teacher: dict = Depends(require_teacher)):
+    allowed = {
+        "default_fee_per_session", "bank_id", "bank_bin", "account_no",
+        "account_name", "memo_template", "reminder_template", "show_tuition_to_students"
+    }
+    with db() as (conn, cursor):
+        for k, v in payload.items():
+            if k in allowed:
+                cursor.execute("""
+                    INSERT INTO app_settings (key, value) VALUES (%s, %s)
+                    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+                """, (k, str(v) if v is not None else ""))
+        conn.commit()
+    return {"message": "Đã lưu cài đặt học phí"}
+
+@app.get("/api/tuition")
+def get_tuition_by_month(month: Optional[str] = None, teacher: dict = Depends(require_teacher)):
+    m_key = (month or now_vn().strftime("%Y-%m")).strip()
+    with db() as (conn, cursor):
+        cursor.execute("SELECT * FROM students WHERE COALESCE(status, 'Active') = 'Active' ORDER BY student_code ASC")
+        students = [dict(r) for r in cursor.fetchall()]
+        settings = _get_settings_dict(cursor)
+        default_fee = int(settings.get("default_fee_per_session") or 0)
+        rows = []
+        tot_due = 0
+        tot_paid = 0
+        tot_debt = 0
+        unpaid_cnt = 0
+        for s in students:
+            info = _compute_student_tuition(cursor, s["id"], target_month=m_key)
+            cur = next((x for x in info["months"] if x["month"] == m_key), {
+                "month": m_key, "sessions": 0, "fee_per_session": s.get("fee_per_session") if s.get("fee_per_session") is not None else default_fee,
+                "amount_due": 0, "paid": 0, "remaining": 0, "status": "Không phát sinh", "frozen": False, "is_estimated": False
+            })
+            old_debt = sum(x["remaining"] for x in info["months"] if x["month"] < m_key)
+            m_reminders = [r for r in info["reminders"] if str(r["month"]).strip() == m_key]
+            last_rem = m_reminders[0]["sent_at"].isoformat() if (m_reminders and hasattr(m_reminders[0]["sent_at"], "isoformat")) else (str(m_reminders[0]["sent_at"]) if m_reminders else None)
+            tot_due += cur["amount_due"]
+            tot_paid += cur["paid"]
+            if cur["remaining"] > 0:
+                tot_debt += cur["remaining"]
+                unpaid_cnt += 1
+            rows.append({
+                "student_id": s["id"],
+                "student_code": s["student_code"],
+                "full_name": s["full_name"],
+                "custom_fee_per_session": s.get("fee_per_session"),
+                **cur,
+                "old_debt": max(0, old_debt),
+                "reminder_count": len(m_reminders),
+                "last_reminder_at": last_rem,
+            })
+    return {
+        "month": m_key,
+        "summary": {"total_due": tot_due, "total_paid": tot_paid, "total_remaining": tot_debt, "unpaid_count": unpaid_cnt},
+        "rows": rows,
+    }
+
+class TuitionPaymentCreate(BaseModel):
+    student_id: int
+    month: str
+    amount: int
+    paid_at: Optional[str] = None
+    method: Optional[str] = "Chuyển khoản"
+    note: Optional[str] = ""
+
+@app.post("/api/tuition/payments")
+def create_tuition_payment(p: TuitionPaymentCreate, teacher: dict = Depends(require_teacher)):
+    if p.amount <= 0:
+        raise HTTPException(status_code=400, detail="Số tiền đóng phải lớn hơn 0")
+    m_key = p.month.strip()[:7]
+    paid_dt = parse_vn_local(p.paid_at) if p.paid_at else now_vn()
+    with db() as (conn, cursor):
+        cursor.execute("""
+            INSERT INTO tuition_payments (student_id, month, amount, paid_at, method, note, created_by)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+        """, (p.student_id, m_key, int(p.amount), paid_dt, p.method or "Chuyển khoản", p.note or "", teacher["id"]))
+        # Kiểm tra nếu đã đóng đủ thì chốt tuition_months (frozen = TRUE)
+        info = _compute_student_tuition(cursor, p.student_id, target_month=m_key)
+        cur = next((x for x in info["months"] if x["month"] == m_key), None)
+        if cur and cur["amount_due"] > 0 and cur["paid"] >= cur["amount_due"]:
+            cursor.execute("""
+                INSERT INTO tuition_months (student_id, month, sessions, fee_per_session, amount_due, frozen)
+                VALUES (%s, %s, %s, %s, %s, TRUE)
+                ON CONFLICT (student_id, month) DO UPDATE
+                SET sessions = EXCLUDED.sessions, fee_per_session = EXCLUDED.fee_per_session, amount_due = EXCLUDED.amount_due, frozen = TRUE
+            """, (p.student_id, m_key, cur["sessions"], cur["fee_per_session"], cur["amount_due"]))
+        conn.commit()
+    return {"message": "Đã ghi nhận đóng học phí"}
+
+@app.delete("/api/tuition/payments/{payment_id}")
+def delete_tuition_payment(payment_id: int, teacher: dict = Depends(require_teacher)):
+    with db() as (conn, cursor):
+        cursor.execute("SELECT student_id, month FROM tuition_payments WHERE id = %s", (payment_id,))
+        row = cursor.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Không tìm thấy khoản đóng")
+        cursor.execute("DELETE FROM tuition_payments WHERE id = %s", (payment_id,))
+        conn.commit()
+    return {"message": "Đã xóa khoản đóng học phí"}
+
+class TuitionRecalcBody(BaseModel):
+    student_id: int
+    month: str
+
+@app.post("/api/tuition/recalculate")
+def recalculate_tuition_month(body: TuitionRecalcBody, teacher: dict = Depends(require_teacher)):
+    with db() as (conn, cursor):
+        cursor.execute("DELETE FROM tuition_months WHERE student_id = %s AND month = %s", (body.student_id, body.month.strip()[:7]))
+        conn.commit()
+    return {"message": "Đã mở khóa và tính lại học phí tháng này"}
+
+@app.get("/api/students/{student_id}/tuition")
+def get_student_tuition(student_id: int, teacher: dict = Depends(require_teacher)):
+    with db() as (conn, cursor):
+        return _compute_student_tuition(cursor, student_id)
+
+class TuitionReminderCreate(BaseModel):
+    student_id: int
+    month: str
+    message: str
+
+@app.post("/api/tuition/reminders")
+def create_tuition_reminder(r: TuitionReminderCreate, teacher: dict = Depends(require_teacher)):
+    with db() as (conn, cursor):
+        cursor.execute("INSERT INTO tuition_reminders (student_id, month, message) VALUES (%s, %s, %s)",
+                       (r.student_id, r.month.strip()[:7], r.message or ""))
+        conn.commit()
+    return {"message": "Đã ghi nhận nhắc nợ"}
+
+@app.get("/api/me/tuition")
+def get_my_tuition(user: dict = Depends(get_current_user)):
+    if not user.get("student_id"):
+        return {"months": [], "payments": [], "reminders": [], "total_debt": 0}
+    with db() as (conn, cursor):
+        settings = _get_settings_dict(cursor)
+        if str(settings.get("show_tuition_to_students", "true")).lower() not in ("true", "1", "yes"):
+            raise HTTPException(status_code=403, detail="Giáo viên đang tạm ẩn mục học phí")
+        return _compute_student_tuition(cursor, user["student_id"])
+
+# --- VIỆC CẦN LÀM (/api/todo) ---
+@app.get("/api/todo")
+def get_todo(user: dict = Depends(get_current_user)):
+    now = now_vn()
+    today_iso = now.date().isoformat()
+    with db() as (conn, cursor):
+        if user["role"] == "student":
+            st_id = user.get("student_id")
+            uid = user["id"]
+
+            # Bài tập đã nộp của học sinh
+            cursor.execute("SELECT assignment_id FROM submissions WHERE user_id = %s OR (%s IS NOT NULL AND student_id = %s)", (uid, st_id, st_id))
+            done_hw = {r["assignment_id"] for r in cursor.fetchall()}
+            cursor.execute("SELECT * FROM assignments ORDER BY id DESC")
+            due_soon = []
+            for a in cursor.fetchall():
+                if a["id"] in done_hw:
+                    continue
+                due_dt = parse_vn_local(a.get("due_date"))
+                if not due_dt:
+                    continue
+                diff_h = (due_dt - now).total_seconds() / 3600.0
+                if -168 <= diff_h <= 72:
+                    due_soon.append({
+                        "id": a["id"],
+                        "title": a["title"],
+                        "due_date": a.get("due_date") or "",
+                        "is_overdue": diff_h < 0,
+                        "hours_left": round(diff_h, 1),
+                    })
+            due_soon.sort(key=lambda x: x["hours_left"])
+
+            # Đề kiểm tra sắp mở (7 ngày) và đang mở chưa làm
+            cursor.execute("SELECT exam_id FROM exam_submissions WHERE user_id = %s OR (%s IS NOT NULL AND student_id = %s)", (uid, st_id, st_id))
+            done_ex = {r["exam_id"] for r in cursor.fetchall()}
+            cursor.execute("SELECT * FROM exams ORDER BY id DESC")
+            todo_exams = []
+            for ex in cursor.fetchall():
+                if ex["id"] in done_ex:
+                    continue
+                open_dt = parse_vn_local(ex.get("open_time"))
+                due_dt = parse_vn_local(ex.get("due_date"))
+                if open_dt and open_dt > now:
+                    if (open_dt - now).total_seconds() <= 7 * 86400:
+                        todo_exams.append({
+                            "id": ex["id"],
+                            "title": ex["title"],
+                            "status": "upcoming",
+                            "open_time": ex.get("open_time") or "",
+                            "due_date": ex.get("due_date") or "",
+                        })
+                else:
+                    if not due_dt or (due_dt - now).total_seconds() >= -7 * 86400:
+                        todo_exams.append({
+                            "id": ex["id"],
+                            "title": ex["title"],
+                            "status": "open",
+                            "open_time": ex.get("open_time") or "",
+                            "due_date": ex.get("due_date") or "",
+                        })
+
+            # Buổi học gần nhất
+            cursor.execute("SELECT * FROM lessons ORDER BY id DESC")
+            lessons = [dict(r) for r in cursor.fetchall()]
+            dated = [l for l in lessons if (l.get("lesson_date") or "") and l.get("lesson_date") <= today_iso]
+            last_l = max(dated, key=lambda x: (x.get("lesson_date") or "", x["id"])) if dated else (lessons[0] if lessons else None)
+            last_lesson = None
+            if last_l:
+                docs = []
+                try:
+                    docs = json.loads(last_l.get("documents_json") or "[]")
+                except Exception:
+                    docs = []
+                last_lesson = {
+                    "id": last_l["id"],
+                    "title": last_l["title"],
+                    "lesson_date": last_l.get("lesson_date") or "",
+                    "has_lesson_video": bool(last_l.get("lesson_video_id") or last_l.get("lesson_video_url")),
+                    "has_exercise_video": bool(last_l.get("exercise_video_id") or last_l.get("exercise_video_url")),
+                    "has_docs": bool((isinstance(docs, list) and any(d.get("url") for d in docs if isinstance(d, dict))) or last_l.get("document_url")),
+                }
+
+            # Kết quả gần nhất
+            last_result = None
+            cursor.execute("""
+                SELECT s.id, 'assignment' AS type, a.title, s.raw_score, s.max_score, s.score, s.created_at
+                FROM submissions s JOIN assignments a ON a.id = s.assignment_id
+                WHERE s.user_id = %s OR (%s IS NOT NULL AND s.student_id = %s)
+                ORDER BY s.created_at DESC LIMIT 1
+            """, (uid, st_id, st_id))
+            r_hw = cursor.fetchone()
+            cursor.execute("""
+                SELECT s.id, 'exam' AS type, e.title, s.raw_score, s.max_score, s.score, s.created_at
+                FROM exam_submissions s JOIN exams e ON e.id = s.exam_id
+                WHERE s.user_id = %s OR (%s IS NOT NULL AND s.student_id = %s)
+                ORDER BY s.created_at DESC LIMIT 1
+            """, (uid, st_id, st_id))
+            r_ex = cursor.fetchone()
+            candidates = [dict(r) for r in (r_hw, r_ex) if r]
+            if candidates:
+                candidates.sort(key=lambda x: str(x.get("created_at") or ""), reverse=True)
+                best = candidates[0]
+                last_result = {
+                    "submission_id": best["id"],
+                    "type": best["type"],
+                    "title": best["title"],
+                    "raw_score": float(best["raw_score"] or 0),
+                    "max_score": float(best["max_score"] or 0),
+                    "score": float(best["score"] or 0),
+                    "submitted_at": best["created_at"].isoformat() if hasattr(best.get("created_at"), "isoformat") else str(best.get("created_at") or ""),
+                }
+
+            # Tóm tắt học phí (nếu giáo viên cho xem)
+            tuition = None
+            if st_id and "_compute_student_tuition" in globals() and "_get_settings_dict" in globals():
+                st_cfg = globals()["_get_settings_dict"](cursor)
+                if str(st_cfg.get("show_tuition_to_students", "true")).lower() in ("true", "1", "yes"):
+                    t_info = globals()["_compute_student_tuition"](cursor, st_id)
+                    if t_info.get("total_debt", 0) > 0:
+                        tuition = {"total_debt": t_info["total_debt"]}
+
+            return {
+                "role": "student",
+                "due_soon": due_soon,
+                "exams": todo_exams,
+                "last_lesson": last_lesson,
+                "last_result": last_result,
+                "tuition": tuition,
+                "server_time": now.isoformat(),
+            }
+
+        # --- GIÁO VIÊN ---
+        cursor.execute("SELECT id, student_code, full_name FROM students WHERE COALESCE(status, 'Active') = 'Active' ORDER BY student_code ASC")
+        active_students = [dict(r) for r in cursor.fetchall()]
+        cursor.execute("SELECT student_id FROM users WHERE student_id IS NOT NULL AND COALESCE(status, 'active') = 'active'")
+        linked_st_ids = {r["student_id"] for r in cursor.fetchall()}
+
+        not_submitted = []
+        top_wrong = []
+        week_ago = now - timedelta(days=7)
+
+        for item_type, item_tbl, sub_tbl, fk_col in (
+            ("assignment", "assignments", "submissions", "assignment_id"),
+            ("exam", "exams", "exam_submissions", "exam_id"),
+        ):
+            cursor.execute(f"SELECT * FROM {item_tbl} ORDER BY id DESC")
+            all_items = [dict(r) for r in cursor.fetchall()]
+            no_due_taken = 0
+            selected_items = []
+            for it in all_items:
+                due_dt = parse_vn_local(it.get("due_date"))
+                if due_dt:
+                    diff_days = (due_dt - now).total_seconds() / 86400.0
+                    if -7 <= diff_days <= 7:
+                        selected_items.append(it)
+                elif no_due_taken < 3:
+                    selected_items.append(it)
+                    no_due_taken += 1
+
+            for it in selected_items:
+                cursor.execute(f"SELECT student_id FROM {sub_tbl} WHERE {fk_col} = %s AND student_id IS NOT NULL", (it["id"],))
+                submitted_ids = {r["student_id"] for r in cursor.fetchall()}
+                missing_with_acc = []
+                missing_no_acc = []
+                for st in active_students:
+                    if st["id"] in submitted_ids:
+                        continue
+                    if st["id"] in linked_st_ids:
+                        missing_with_acc.append(st)
+                    else:
+                        missing_no_acc.append(st)
+                if missing_with_acc or missing_no_acc or len(active_students) > 0:
+                    not_submitted.append({
+                        "type": item_type,
+                        "item_id": it["id"],
+                        "title": it["title"],
+                        "due_date": it.get("due_date") or "",
+                        "submitted_count": len([st for st in active_students if st["id"] in submitted_ids]),
+                        "total_active": len(active_students),
+                        "missing_with_account": missing_with_acc,
+                        "missing_no_account": missing_no_acc,
+                    })
+
+            # Top câu sai 7 ngày gần nhất
+            for it in all_items:
+                cursor.execute(f"SELECT * FROM {sub_tbl} WHERE {fk_col} = %s AND created_at >= %s", (it["id"], week_ago))
+                recent_subs = [dict(r) for r in cursor.fetchall()]
+                if len(recent_subs) >= 3:
+                    st_data = compute_item_statistics(it, recent_subs)
+                    for q in st_data.get("frequently_missed", []):
+                        top_wrong.append({
+                            "type": item_type,
+                            "item_id": it["id"],
+                            "item_title": it["title"],
+                            "label": q.get("question_label") or "",
+                            "percentage": float(q.get("percentage") or 0),
+                            "correct_answer": q.get("correct_answer") or "",
+                        })
+
+        top_wrong.sort(key=lambda x: x["percentage"])
+        top_wrong = top_wrong[:5]
+
+        cursor.execute("SELECT COUNT(*) AS cnt FROM users WHERE status = 'pending'")
+        pending_accounts = int(cursor.fetchone()["cnt"])
+        cursor.execute("SELECT COUNT(*) AS cnt FROM users WHERE role = 'student' AND status = 'active' AND student_id IS NULL")
+        unlinked_accounts = int(cursor.fetchone()["cnt"])
+        cursor.execute("SELECT COUNT(*) AS cnt FROM submissions WHERE student_id IS NULL")
+        un_hw = int(cursor.fetchone()["cnt"])
+        cursor.execute("SELECT COUNT(*) AS cnt FROM exam_submissions WHERE student_id IS NULL")
+        un_ex = int(cursor.fetchone()["cnt"])
+
+        tuition_summary = {"debt_count": 0, "total_debt": 0}
+        if "_compute_student_tuition" in globals():
+            d_cnt = 0
+            t_debt = 0
+            for st in active_students:
+                d_val = globals()["_compute_student_tuition"](cursor, st["id"]).get("total_debt", 0)
+                if d_val > 0:
+                    d_cnt += 1
+                    t_debt += d_val
+            tuition_summary = {"debt_count": d_cnt, "total_debt": t_debt}
+
+        return {
+            "role": "teacher",
+            "not_submitted": not_submitted,
+            "top_wrong": top_wrong,
+            "pending_accounts": pending_accounts,
+            "unlinked_accounts": unlinked_accounts,
+            "unassigned_submissions": un_hw + un_ex,
+            "tuition_summary": tuition_summary,
+            "server_time": now.isoformat(),
+        }
 
 # --- THỐNG KÊ TỔNG QUAN HỆ THỐNG ---
 @app.get("/api/dashboard/rankings")
