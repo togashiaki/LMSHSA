@@ -6,6 +6,7 @@ from typing import List, Optional, Dict, Any, Tuple
 from contextlib import contextmanager
 import psycopg2
 from psycopg2.extras import RealDictCursor
+from psycopg2.pool import ThreadedConnectionPool
 import bcrypt
 import jwt
 import secrets
@@ -80,24 +81,51 @@ LOGIN_WINDOW_SECONDS = 10 * 60  # 10 phút
 WEAK_PASSWORDS = {"123456", "12345678", "password", "matkhau", "111111", "000000"}
 USERNAME_RE = re.compile(r"^[a-z0-9._-]{3,30}$")
 
-def get_db():
+# Pool kết nối PostgreSQL giúp tái sử dụng kết nối, giảm 100–300ms mỗi request
+_DB_POOL: Optional[ThreadedConnectionPool] = None
+
+def _get_pool() -> ThreadedConnectionPool:
+    global _DB_POOL
     if not DATABASE_URL:
         raise Exception("Chưa cấu hình DATABASE_URL trong biến môi trường!")
-    conn = psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor)
-    return conn
+    if _DB_POOL is None or _DB_POOL.closed:
+        _DB_POOL = ThreadedConnectionPool(
+            minconn=1,
+            maxconn=10,
+            dsn=DATABASE_URL,
+            cursor_factory=RealDictCursor,
+        )
+    return _DB_POOL
+
+def get_db():
+    return _get_pool().getconn()
 
 @contextmanager
 def db():
-    """Mở kết nối PostgreSQL và luôn đóng trong finally để tránh rò rỉ kết nối."""
-    conn = get_db()
+    """Lấy kết nối từ pool, kiểm tra còn sống, và luôn trả về pool trong finally."""
+    pool = _get_pool()
+    conn = pool.getconn()
+    if conn.closed:
+        pool.putconn(conn, close=True)
+        conn = pool.getconn()
     cursor = conn.cursor()
+    broken = False
     try:
         yield conn, cursor
+    except (psycopg2.OperationalError, psycopg2.InterfaceError):
+        broken = True
+        raise
     finally:
         try:
             cursor.close()
-        finally:
-            conn.close()
+        except Exception:
+            pass
+        try:
+            if not broken and not conn.closed:
+                conn.rollback()  # đảm bảo không để transaction treo khi trả về pool
+            pool.putconn(conn, close=broken or bool(conn.closed))
+        except Exception:
+            pass
 
 def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
@@ -1838,6 +1866,11 @@ def get_students_summary(teacher: dict = Depends(require_teacher)):
         """)
         att_by_st = {r["student_id"]: (int(r["present"]), int(r["total"])) for r in cursor.fetchall()}
 
+        # Tính học phí hàng loạt (tránh N+1 query)
+        tuition_debts: Dict[int, int] = {}
+        if "_compute_all_tuition_debts" in globals():
+            tuition_debts = globals()["_compute_all_tuition_debts"](cursor)
+
         result = []
         for s in students:
             sid = s["id"]
@@ -1846,9 +1879,7 @@ def get_students_summary(teacher: dict = Depends(require_teacher)):
             ex_avg, ex_cnt = ex_by_st.get(sid, (None, 0))
             pres, tot = att_by_st.get(sid, (0, 0))
             att_rate = round((pres / tot) * 100) if tot > 0 else None
-            total_debt = 0
-            if "_compute_student_tuition" in globals():
-                total_debt = globals()["_compute_student_tuition"](cursor, sid).get("total_debt", 0)
+            total_debt = tuition_debts.get(sid, 0)
             result.append({
                 **s,
                 "account_linked": bool(acc),
@@ -2979,41 +3010,124 @@ def update_settings(payload: Dict[str, Any], teacher: dict = Depends(require_tea
         conn.commit()
     return {"message": "Đã lưu cài đặt học phí"}
 
+def _compute_all_tuition_debts(cursor) -> Dict[int, int]:
+    """Tính tổng nợ học phí của tất cả học sinh chỉ bằng 4 truy vấn SQL (tránh N+1)."""
+    settings = _get_settings_dict(cursor)
+    default_fee = int(settings.get("default_fee_per_session") or 0)
+    cursor.execute("SELECT id, fee_per_session FROM students")
+    fee_by_st = {r["id"]: (int(r["fee_per_session"]) if r.get("fee_per_session") is not None else default_fee) for r in cursor.fetchall()}
+
+    cursor.execute("""
+        SELECT student_id, SUBSTRING(date, 1, 7) AS m, COUNT(*) AS sessions
+        FROM attendance
+        WHERE status = 'Có mặt' AND LENGTH(date) >= 7
+        GROUP BY student_id, SUBSTRING(date, 1, 7)
+    """)
+    sessions_map: Dict[Tuple[int, str], int] = {(r["student_id"], r["m"]): int(r["sessions"]) for r in cursor.fetchall()}
+
+    cursor.execute("SELECT student_id, month, amount_due, frozen FROM tuition_months WHERE frozen = TRUE")
+    frozen_map: Dict[Tuple[int, str], int] = {(r["student_id"], str(r["month"]).strip()): int(r["amount_due"]) for r in cursor.fetchall()}
+
+    cursor.execute("SELECT student_id, month, SUM(amount) AS paid FROM tuition_payments GROUP BY student_id, month")
+    paid_map: Dict[Tuple[int, str], int] = {(r["student_id"], str(r["month"]).strip()): int(r["paid"] or 0) for r in cursor.fetchall()}
+
+    months_by_st: Dict[int, set] = {}
+    for (sid, m) in set(sessions_map.keys()) | set(frozen_map.keys()) | set(paid_map.keys()):
+        months_by_st.setdefault(sid, set()).add(m)
+
+    debts: Dict[int, int] = {}
+    for sid, months in months_by_st.items():
+        st_fee = fee_by_st.get(sid, default_fee)
+        total = 0
+        for m in months:
+            due = frozen_map.get((sid, m), sessions_map.get((sid, m), 0) * st_fee)
+            paid = paid_map.get((sid, m), 0)
+            total += (due - paid)
+        debts[sid] = max(0, total)
+    return debts
+
 @app.get("/api/tuition")
 def get_tuition_by_month(month: Optional[str] = None, teacher: dict = Depends(require_teacher)):
     m_key = (month or now_vn().strftime("%Y-%m")).strip()
+    cur_month = now_vn().strftime("%Y-%m")
     with db() as (conn, cursor):
         cursor.execute("SELECT * FROM students WHERE COALESCE(status, 'Active') = 'Active' ORDER BY student_code ASC")
         students = [dict(r) for r in cursor.fetchall()]
         settings = _get_settings_dict(cursor)
         default_fee = int(settings.get("default_fee_per_session") or 0)
+
+        # Lấy toàn bộ dữ liệu trong 4 query phẳng thay vì N*5 query
+        cursor.execute("""
+            SELECT student_id, SUBSTRING(date, 1, 7) AS m, COUNT(*) AS sessions
+            FROM attendance WHERE status = 'Có mặt' AND LENGTH(date) >= 7
+            GROUP BY student_id, SUBSTRING(date, 1, 7)
+        """)
+        sessions_map: Dict[Tuple[int, str], int] = {(r["student_id"], r["m"]): int(r["sessions"]) for r in cursor.fetchall()}
+
+        cursor.execute("SELECT student_id, month, sessions, fee_per_session, amount_due, frozen FROM tuition_months")
+        frozen_map: Dict[Tuple[int, str], dict] = {(r["student_id"], str(r["month"]).strip()): dict(r) for r in cursor.fetchall()}
+
+        cursor.execute("SELECT student_id, month, SUM(amount) AS paid FROM tuition_payments GROUP BY student_id, month")
+        paid_map: Dict[Tuple[int, str], int] = {(r["student_id"], str(r["month"]).strip()): int(r["paid"] or 0) for r in cursor.fetchall()}
+
+        cursor.execute("""
+            SELECT student_id, COUNT(*) AS cnt, MAX(sent_at) AS last_at
+            FROM tuition_reminders WHERE TRIM(month) = %s GROUP BY student_id
+        """, (m_key,))
+        rem_map = {r["student_id"]: (int(r["cnt"]), r["last_at"]) for r in cursor.fetchall()}
+
+        months_by_st: Dict[int, set] = {}
+        for (sid, m) in set(sessions_map.keys()) | set(frozen_map.keys()) | set(paid_map.keys()):
+            months_by_st.setdefault(sid, set()).add(m)
+
         rows = []
         tot_due = 0
         tot_paid = 0
         tot_debt = 0
         unpaid_cnt = 0
         for s in students:
-            info = _compute_student_tuition(cursor, s["id"], target_month=m_key)
-            cur = next((x for x in info["months"] if x["month"] == m_key), {
-                "month": m_key, "sessions": 0, "fee_per_session": s.get("fee_per_session") if s.get("fee_per_session") is not None else default_fee,
-                "amount_due": 0, "paid": 0, "remaining": 0, "status": "Không phát sinh", "frozen": False, "is_estimated": False
-            })
-            old_debt = sum(x["remaining"] for x in info["months"] if x["month"] < m_key)
-            m_reminders = [r for r in info["reminders"] if str(r["month"]).strip() == m_key]
-            last_rem = m_reminders[0]["sent_at"].isoformat() if (m_reminders and hasattr(m_reminders[0]["sent_at"], "isoformat")) else (str(m_reminders[0]["sent_at"]) if m_reminders else None)
-            tot_due += cur["amount_due"]
-            tot_paid += cur["paid"]
-            if cur["remaining"] > 0:
-                tot_debt += cur["remaining"]
+            sid = s["id"]
+            st_fee = int(s["fee_per_session"]) if s.get("fee_per_session") is not None else default_fee
+
+            def _calc_m(mk: str):
+                fm = frozen_map.get((sid, mk))
+                p = paid_map.get((sid, mk), 0)
+                if fm and fm.get("frozen"):
+                    return int(fm["sessions"]), int(fm["fee_per_session"]), int(fm["amount_due"]), p, True
+                sess = sessions_map.get((sid, mk), 0)
+                return sess, st_fee, sess * st_fee, p, False
+
+            sess, fee, due, paid, is_frozen = _calc_m(m_key)
+            remaining = due - paid
+            old_debt = 0
+            for mk in months_by_st.get(sid, set()):
+                if mk < m_key:
+                    _, _, d_old, p_old, _ = _calc_m(mk)
+                    old_debt += (d_old - p_old)
+
+            r_cnt, r_last = rem_map.get(sid, (0, None))
+            last_rem = r_last.isoformat() if hasattr(r_last, "isoformat") else (str(r_last) if r_last else None)
+            tot_due += due
+            tot_paid += paid
+            if remaining > 0:
+                tot_debt += remaining
                 unpaid_cnt += 1
             rows.append({
-                "student_id": s["id"],
+                "student_id": sid,
                 "student_code": s["student_code"],
                 "full_name": s["full_name"],
                 "custom_fee_per_session": s.get("fee_per_session"),
-                **cur,
+                "month": m_key,
+                "sessions": sess,
+                "fee_per_session": fee,
+                "amount_due": due,
+                "paid": paid,
+                "remaining": remaining,
+                "status": _month_status(sess, due, paid),
+                "frozen": is_frozen,
+                "is_estimated": (not is_frozen and m_key == cur_month and paid < due),
                 "old_debt": max(0, old_debt),
-                "reminder_count": len(m_reminders),
+                "reminder_count": r_cnt,
                 "last_reminder_at": last_rem,
             })
     return {
@@ -3316,11 +3430,12 @@ def get_todo(user: dict = Depends(get_current_user)):
         un_ex = int(cursor.fetchone()["cnt"])
 
         tuition_summary = {"debt_count": 0, "total_debt": 0}
-        if "_compute_student_tuition" in globals():
+        if "_compute_all_tuition_debts" in globals():
+            debts_map = globals()["_compute_all_tuition_debts"](cursor)
             d_cnt = 0
             t_debt = 0
             for st in active_students:
-                d_val = globals()["_compute_student_tuition"](cursor, st["id"]).get("total_debt", 0)
+                d_val = debts_map.get(st["id"], 0)
                 if d_val > 0:
                     d_cnt += 1
                     t_debt += d_val
