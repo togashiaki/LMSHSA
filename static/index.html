@@ -1063,7 +1063,7 @@
                                                 <span class="text-xs font-bold text-slate-500 uppercase tracking-wider flex-shrink-0">Chọn tài liệu:</span>
                                                 <div class="flex items-center gap-1.5 flex-wrap">
                                                     <template x-for="(doc, dIdx) in getActiveLessonDocs()" :key="dIdx">
-                                                        <button @click="selectedDocIndex = dIdx"
+                                                        <button @click="selectedDocIndex = dIdx; markLessonLoadedFrame()"
                                                                 :class="selectedDocIndex === dIdx ? 'bg-[#9A5B32] text-white font-semibold' : 'bg-[#F2F0EA] hover:bg-[#ECEAE4] text-[#393832] font-medium'"
                                                                 class="px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition">
                                                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
@@ -1107,7 +1107,7 @@
                                                 <div class="space-y-1.5">
                                                     <div class="w-full h-[500px] sm:h-[650px] doc-frame-mobile rounded-2xl overflow-hidden border border-slate-200 bg-white shadow-sm">
                                                         <iframe loading="lazy"
-                                                                :src="loadedFrames['doc_' + activeLesson.id + '_' + selectedDocIndex] ? parseDriveUrl(getActiveLessonDocs()[selectedDocIndex]?.url).previewUrl : 'about:blank'"
+                                                                :src="lessonSubTab === 'documents' ? parseDriveUrl(getActiveLessonDocs()[selectedDocIndex]?.url).previewUrl : 'about:blank'"
                                                                 class="w-full h-full" frameborder="0"></iframe>
                                                     </div>
                                                     <div class="text-xs text-[#6F6C63]">Không xem được? Mở bằng nút bên trên.</div>
