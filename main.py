@@ -430,6 +430,7 @@ def init_db():
 
     cursor.execute("ALTER TABLE assignments ADD COLUMN IF NOT EXISTS pdf_url TEXT DEFAULT '';")
     cursor.execute("ALTER TABLE assignments ADD COLUMN IF NOT EXISTS question_titles TEXT DEFAULT '{}';")
+    cursor.execute("ALTER TABLE assignments ADD COLUMN IF NOT EXISTS reveal_policy VARCHAR(30) DEFAULT 'after_submit';")
     cursor.execute("ALTER TABLE submissions ADD COLUMN IF NOT EXISTS raw_score NUMERIC(5, 2) DEFAULT 0;")
     cursor.execute("ALTER TABLE submissions ADD COLUMN IF NOT EXISTS max_score NUMERIC(5, 2) DEFAULT 0;")
     cursor.execute("ALTER TABLE submissions ADD COLUMN IF NOT EXISTS user_id INTEGER;")
@@ -459,6 +460,8 @@ def init_db():
     cursor.execute("ALTER TABLE exams ADD COLUMN IF NOT EXISTS tf_score_3 NUMERIC(4, 2) DEFAULT 0.50;")
     cursor.execute("ALTER TABLE exams ADD COLUMN IF NOT EXISTS tf_score_4 NUMERIC(4, 2) DEFAULT 1.00;")
     cursor.execute("ALTER TABLE exams ADD COLUMN IF NOT EXISTS sa_score_per_q NUMERIC(4, 2) DEFAULT 0.50;")
+    cursor.execute("ALTER TABLE exams ADD COLUMN IF NOT EXISTS exam_mode VARCHAR(20) DEFAULT 'standard';")
+    cursor.execute("ALTER TABLE exams ADD COLUMN IF NOT EXISTS hsa_config TEXT DEFAULT '{}';")
 
     cursor.execute("ALTER TABLE exam_submissions ADD COLUMN IF NOT EXISTS time_taken INTEGER DEFAULT 0;")
     cursor.execute("ALTER TABLE exam_submissions ADD COLUMN IF NOT EXISTS user_id INTEGER;")
@@ -470,6 +473,10 @@ def init_db():
     cursor.execute("ALTER TABLE exam_submissions ADD COLUMN IF NOT EXISTS wrong_questions TEXT DEFAULT '[]';")
     cursor.execute("ALTER TABLE exam_submissions ADD COLUMN IF NOT EXISTS is_late BOOLEAN DEFAULT FALSE;")
     cursor.execute("ALTER TABLE exam_submissions ADD COLUMN IF NOT EXISTS attempts INTEGER DEFAULT 1;")
+    cursor.execute("ALTER TABLE exam_submissions ADD COLUMN IF NOT EXISTS exam_mode VARCHAR(20) DEFAULT 'standard';")
+    cursor.execute("ALTER TABLE exam_submissions ADD COLUMN IF NOT EXISTS hsa_mode VARCHAR(20) DEFAULT '';")
+    cursor.execute("ALTER TABLE exam_submissions ADD COLUMN IF NOT EXISTS selected_sciences TEXT DEFAULT '[]';")
+    cursor.execute("ALTER TABLE exam_submissions ADD COLUMN IF NOT EXISTS section_scores TEXT DEFAULT '{}';")
 
     cursor.execute("ALTER TABLE lessons ADD COLUMN IF NOT EXISTS chapter VARCHAR(100) DEFAULT 'Chương 1';")
     cursor.execute("ALTER TABLE lessons ADD COLUMN IF NOT EXISTS order_index INTEGER DEFAULT 0;")
@@ -482,6 +489,58 @@ def init_db():
     cursor.execute("ALTER TABLE lessons ADD COLUMN IF NOT EXISTS exercise_video_url TEXT DEFAULT '';")
     cursor.execute("ALTER TABLE lessons ADD COLUMN IF NOT EXISTS exercise_video_id TEXT DEFAULT '';")
     cursor.execute("ALTER TABLE lessons ADD COLUMN IF NOT EXISTS documents_json TEXT DEFAULT '[]';")
+    cursor.execute("ALTER TABLE lessons ADD COLUMN IF NOT EXISTS reveal_policy VARCHAR(30) DEFAULT 'after_submit';")
+    cursor.execute("ALTER TABLE lessons ADD COLUMN IF NOT EXISTS mc_count INTEGER DEFAULT 0;")
+    cursor.execute("ALTER TABLE lessons ADD COLUMN IF NOT EXISTS sa_count INTEGER DEFAULT 0;")
+
+    # --- BẢNG MỚI CHO HSA, ĐÁP ÁN & GIẢI THÍCH CHUNG, BÀI HỌC ---
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS question_items (
+        id SERIAL PRIMARY KEY,
+        owner_type VARCHAR(20) NOT NULL,
+        owner_id INTEGER NOT NULL,
+        subject VARCHAR(20) NOT NULL DEFAULT 'GENERAL',
+        q_number INTEGER NOT NULL,
+        q_type VARCHAR(10) NOT NULL DEFAULT 'mc',
+        cluster_label VARCHAR(120) DEFAULT '',
+        correct_answer TEXT DEFAULT '',
+        explanation TEXT DEFAULT '',
+        updated_at TIMESTAMPTZ DEFAULT now(),
+        UNIQUE(owner_type, owner_id, subject, q_number, q_type)
+    );
+    CREATE INDEX IF NOT EXISTS idx_question_items_owner
+        ON question_items(owner_type, owner_id, subject, q_number);
+
+    CREATE TABLE IF NOT EXISTS exam_sessions (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        exam_id INTEGER NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
+        hsa_mode VARCHAR(20) NOT NULL DEFAULT 'full',
+        selected_sciences TEXT DEFAULT '[]',
+        sections_order TEXT DEFAULT '[]',
+        current_section_idx INTEGER DEFAULT 0,
+        section_started_at TEXT DEFAULT '{}',
+        section_submitted TEXT DEFAULT '{}',
+        answers_json TEXT DEFAULT '{}',
+        flags_json TEXT DEFAULT '{}',
+        status VARCHAR(20) DEFAULT 'in_progress',
+        updated_at TIMESTAMPTZ DEFAULT now(),
+        UNIQUE(user_id, exam_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS lesson_submissions (
+        id SERIAL PRIMARY KEY,
+        lesson_id INTEGER NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL,
+        student_name TEXT NOT NULL,
+        answers_json TEXT DEFAULT '{}',
+        correct_count INTEGER DEFAULT 0,
+        total_questions INTEGER DEFAULT 0,
+        score NUMERIC(5, 2) DEFAULT 0,
+        submitted_at TIMESTAMPTZ DEFAULT now(),
+        UNIQUE(lesson_id, user_id)
+    );
+    """)
 
     # Chỉ chạy dọn dẹp video bài học đúng 1 lần, tránh xóa dữ liệu thật ở lần khởi động sau
     cursor.execute("SELECT 1 FROM app_flags WHERE key = %s", ("lessons_video_cleanup_v1",))
@@ -2052,13 +2111,32 @@ class LessonCreate(BaseModel):
     document_url: Optional[str] = ""
     documents_json: Optional[str] = "[]"
     description: Optional[str] = ""
+    reveal_policy: Optional[str] = "after_submit"
+    mc_count: Optional[int] = 0
+    sa_count: Optional[int] = 0
 
 @app.get("/api/lessons")
 def get_lessons(user: dict = Depends(get_current_user)):
     with db() as (conn, cursor):
         cursor.execute("SELECT * FROM lessons ORDER BY order_index ASC, id ASC")
         rows = cursor.fetchall()
-    return [dict(r) for r in rows]
+        cursor.execute("""
+            SELECT owner_id, COUNT(*) AS total_q,
+                   SUM(CASE WHEN COALESCE(TRIM(explanation), '') != '' THEN 1 ELSE 0 END) AS exp_cnt
+            FROM question_items WHERE owner_type = 'lesson' GROUP BY owner_id
+        """)
+        q_meta = {r["owner_id"]: r for r in cursor.fetchall()}
+    out = []
+    for r in rows:
+        item = dict(r)
+        item["reveal_policy"] = item.get("reveal_policy") or "after_submit"
+        item["mc_count"] = int(item.get("mc_count") or 0)
+        item["sa_count"] = int(item.get("sa_count") or 0)
+        qm = q_meta.get(item["id"])
+        item["question_items_count"] = int(qm["total_q"]) if qm else 0
+        item["explanations_count"] = int(qm["exp_cnt"] or 0) if qm else 0
+        out.append(item)
+    return out
 
 @app.post("/api/lessons")
 def create_lesson(l: LessonCreate, teacher: dict = Depends(require_teacher)):
@@ -2067,13 +2145,18 @@ def create_lesson(l: LessonCreate, teacher: dict = Depends(require_teacher)):
         ex_v_id = extract_youtube_id(l.exercise_video_id or l.exercise_video_url or "")
         v_url = l.exercise_video_url or ""
         v_id = ex_v_id or ""
+        rev_pol = l.reveal_policy if l.reveal_policy in ("per_question", "after_submit") else "after_submit"
+        mc_c = max(0, int(l.mc_count or 0))
+        sa_c = max(0, int(l.sa_count or 0))
 
         cursor.execute("""
             INSERT INTO lessons (title, lesson_date, chapter, order_index,
                                  lesson_video_url, lesson_video_id,
                                  exercise_video_url, exercise_video_id,
-                                 video_url, video_id, document_url, documents_json, description)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                                 video_url, video_id, document_url, documents_json, description,
+                                 reveal_policy, mc_count, sa_count)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING id
         """, (
             l.title.strip(),
             l.lesson_date or "",
@@ -2087,10 +2170,13 @@ def create_lesson(l: LessonCreate, teacher: dict = Depends(require_teacher)):
             v_id,
             l.document_url or "",
             l.documents_json or "[]",
-            l.description or ""
+            l.description or "",
+            rev_pol, mc_c, sa_c
         ))
+        new_id = cursor.fetchone()["id"]
+        sync_lesson_question_slots(cursor, new_id, mc_c, sa_c)
         conn.commit()
-    return {"message": "Đã tạo bài học thành công"}
+    return {"message": "Đã tạo bài học thành công", "id": new_id}
 
 @app.put("/api/lessons/{lesson_id}")
 def update_lesson(lesson_id: int, l: LessonCreate, teacher: dict = Depends(require_teacher)):
@@ -2099,13 +2185,17 @@ def update_lesson(lesson_id: int, l: LessonCreate, teacher: dict = Depends(requi
         ex_v_id = extract_youtube_id(l.exercise_video_id or l.exercise_video_url or "")
         v_url = l.exercise_video_url or ""
         v_id = ex_v_id or ""
+        rev_pol = l.reveal_policy if l.reveal_policy in ("per_question", "after_submit") else "after_submit"
+        mc_c = max(0, int(l.mc_count or 0))
+        sa_c = max(0, int(l.sa_count or 0))
 
         cursor.execute("""
             UPDATE lessons
             SET title = %s, lesson_date = %s, chapter = %s, order_index = %s,
                 lesson_video_url = %s, lesson_video_id = %s,
                 exercise_video_url = %s, exercise_video_id = %s,
-                video_url = %s, video_id = %s, document_url = %s, documents_json = %s, description = %s
+                video_url = %s, video_id = %s, document_url = %s, documents_json = %s, description = %s,
+                reveal_policy = %s, mc_count = %s, sa_count = %s
             WHERE id = %s
         """, (
             l.title.strip(),
@@ -2121,14 +2211,17 @@ def update_lesson(lesson_id: int, l: LessonCreate, teacher: dict = Depends(requi
             l.document_url or "",
             l.documents_json or "[]",
             l.description or "",
+            rev_pol, mc_c, sa_c,
             lesson_id
         ))
+        sync_lesson_question_slots(cursor, lesson_id, mc_c, sa_c)
         conn.commit()
     return {"message": "Đã cập nhật bài học"}
 
 @app.delete("/api/lessons/{lesson_id}")
 def delete_lesson(lesson_id: int, teacher: dict = Depends(require_teacher)):
     with db() as (conn, cursor):
+        cursor.execute("DELETE FROM question_items WHERE owner_type = 'lesson' AND owner_id = %s", (lesson_id,))
         cursor.execute("DELETE FROM lessons WHERE id = %s", (lesson_id,))
         conn.commit()
     return {"message": "Đã xóa bài học"}
@@ -2247,6 +2340,12 @@ def get_assignments(user: dict = Depends(get_current_user)):
     with db() as (conn, cursor):
         cursor.execute("SELECT * FROM assignments ORDER BY id DESC")
         rows = cursor.fetchall()
+        cursor.execute("""
+            SELECT owner_id,
+                   SUM(CASE WHEN COALESCE(TRIM(explanation), '') != '' THEN 1 ELSE 0 END) AS exp_cnt
+            FROM question_items WHERE owner_type = 'assignment' GROUP BY owner_id
+        """)
+        exp_meta = {r["owner_id"]: int(r["exp_cnt"] or 0) for r in cursor.fetchall()}
     
     res = []
     for r in rows:
@@ -2257,6 +2356,8 @@ def get_assignments(user: dict = Depends(get_current_user)):
         item["tf_score_3"] = float(item["tf_score_3"]) if item.get("tf_score_3") is not None else 0.50
         item["tf_score_4"] = float(item["tf_score_4"]) if item.get("tf_score_4") is not None else 1.00
         item["sa_score_per_q"] = float(item["sa_score_per_q"]) if item.get("sa_score_per_q") is not None else 0.50
+        item["reveal_policy"] = item.get("reveal_policy") or "after_submit"
+        item["explanations_count"] = exp_meta.get(item["id"], 0)
         if user["role"] != "teacher":
             item.pop("answer_key", None)
         res.append(item)
@@ -2278,6 +2379,7 @@ class AssignmentCreate(BaseModel):
     tf_score_4: Optional[float] = 1.00
     sa_score_per_q: Optional[float] = 0.50
     question_titles: Optional[str] = "{}"
+    reveal_policy: Optional[str] = "after_submit"
 
 @app.post("/api/assignments")
 def create_assignment(a: AssignmentCreate, teacher: dict = Depends(require_teacher)):
@@ -2287,18 +2389,22 @@ def create_assignment(a: AssignmentCreate, teacher: dict = Depends(require_teach
         sa_c = a.sa_count or 0
         cleaned_key = sanitize_and_clean_answer_key(a.answer_key or "{}", mc_c, tf_c, sa_c)
         cleaned_titles = sanitize_question_titles(a.question_titles or "{}", mc_c, tf_c, sa_c)
+        rev_pol = a.reveal_policy if a.reveal_policy in ("after_submit", "after_due") else "after_submit"
 
         cursor.execute("""
             INSERT INTO assignments (title, content, pdf_url, due_date, mc_count, tf_count, sa_count, answer_key,
-                                     mc_score_per_q, tf_score_1, tf_score_2, tf_score_3, tf_score_4, sa_score_per_q, question_titles)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                                     mc_score_per_q, tf_score_1, tf_score_2, tf_score_3, tf_score_4, sa_score_per_q, question_titles, reveal_policy)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING id
         """, (
             a.title, a.content, a.pdf_url or "", a.due_date, mc_c, tf_c, sa_c, cleaned_key,
             a.mc_score_per_q or 0.25, a.tf_score_1 or 0.10, a.tf_score_2 or 0.25,
-            a.tf_score_3 or 0.50, a.tf_score_4 or 1.00, a.sa_score_per_q or 0.50, cleaned_titles
+            a.tf_score_3 or 0.50, a.tf_score_4 or 1.00, a.sa_score_per_q or 0.50, cleaned_titles, rev_pol
         ))
+        new_id = cursor.fetchone()["id"]
+        sync_standard_question_items(cursor, "assignment", new_id, cleaned_key, mc_c, tf_c, sa_c)
         conn.commit()
-    return {"message": "Đã tạo bài tập"}
+    return {"message": "Đã tạo bài tập", "id": new_id}
 
 @app.put("/api/assignments/{assignment_id}")
 def update_assignment(assignment_id: int, a: AssignmentCreate, teacher: dict = Depends(require_teacher)):
@@ -2308,18 +2414,20 @@ def update_assignment(assignment_id: int, a: AssignmentCreate, teacher: dict = D
         sa_c = a.sa_count or 0
         cleaned_key = sanitize_and_clean_answer_key(a.answer_key or "{}", mc_c, tf_c, sa_c)
         cleaned_titles = sanitize_question_titles(a.question_titles or "{}", mc_c, tf_c, sa_c)
+        rev_pol = a.reveal_policy if a.reveal_policy in ("after_submit", "after_due") else "after_submit"
 
         cursor.execute("""
             UPDATE assignments
             SET title = %s, content = %s, pdf_url = %s, due_date = %s, mc_count = %s, tf_count = %s, sa_count = %s, answer_key = %s,
-                mc_score_per_q = %s, tf_score_1 = %s, tf_score_2 = %s, tf_score_3 = %s, tf_score_4 = %s, sa_score_per_q = %s, question_titles = %s
+                mc_score_per_q = %s, tf_score_1 = %s, tf_score_2 = %s, tf_score_3 = %s, tf_score_4 = %s, sa_score_per_q = %s, question_titles = %s, reveal_policy = %s
             WHERE id = %s
         """, (
             a.title, a.content, a.pdf_url or "", a.due_date, mc_c, tf_c, sa_c, cleaned_key,
             a.mc_score_per_q or 0.25, a.tf_score_1 or 0.10, a.tf_score_2 or 0.25,
-            a.tf_score_3 or 0.50, a.tf_score_4 or 1.00, a.sa_score_per_q or 0.50, cleaned_titles,
+            a.tf_score_3 or 0.50, a.tf_score_4 or 1.00, a.sa_score_per_q or 0.50, cleaned_titles, rev_pol,
             assignment_id
         ))
+        sync_standard_question_items(cursor, "assignment", assignment_id, cleaned_key, mc_c, tf_c, sa_c)
         
         cursor.execute("SELECT id, answer_text FROM submissions WHERE assignment_id = %s", (assignment_id,))
         subs = cursor.fetchall()
@@ -2343,6 +2451,7 @@ def update_assignment(assignment_id: int, a: AssignmentCreate, teacher: dict = D
 @app.delete("/api/assignments/{assignment_id}")
 def delete_assignment(assignment_id: int, teacher: dict = Depends(require_teacher)):
     with db() as (conn, cursor):
+        cursor.execute("DELETE FROM question_items WHERE owner_type = 'assignment' AND owner_id = %s", (assignment_id,))
         cursor.execute("DELETE FROM submissions WHERE assignment_id = %s", (assignment_id,))
         cursor.execute("DELETE FROM assignments WHERE id = %s", (assignment_id,))
         conn.commit()
@@ -2392,16 +2501,36 @@ def get_submission_detail(submission_id: int, user: dict = Depends(get_current_u
     with db() as (conn, cursor):
         cursor.execute("""
             SELECT s.*, a.answer_key, a.question_titles, a.mc_count, a.tf_count, a.sa_count, a.title as assignment_title,
+                   a.due_date, a.reveal_policy,
                    a.mc_score_per_q, a.tf_score_1, a.tf_score_2, a.tf_score_3, a.tf_score_4, a.sa_score_per_q
             FROM submissions s
             JOIN assignments a ON s.assignment_id = a.id
             WHERE s.id = %s
         """, (submission_id,))
         sub = cursor.fetchone()
+        q_items = []
+        if sub:
+            cursor.execute("""
+                SELECT subject, q_number, q_type, correct_answer, explanation, updated_at
+                FROM question_items WHERE owner_type = 'assignment' AND owner_id = %s
+            """, (sub["assignment_id"],))
+            q_items = cursor.fetchall()
     if not sub:
         raise HTTPException(status_code=404, detail="Bài nộp không tồn tại!")
     if user["role"] != "teacher" and sub.get("user_id") != user["id"]:
         raise HTTPException(status_code=403, detail="Bạn không có quyền xem bài làm này")
+
+    rev_pol = sub.get("reveal_policy") or "after_submit"
+    can_view = True
+    reveal_message = ""
+    if user["role"] != "teacher" and rev_pol == "after_due":
+        due_dt = parse_vn_local(sub.get("due_date"))
+        if due_dt is None or now_vn() < due_dt:
+            can_view = False
+            reveal_message = (
+                f"Đáp án và giải thích sẽ mở sau hạn nộp ({sub.get('due_date')})."
+                if due_dt is not None else "Giáo viên đặt chế độ xem đáp án sau hạn nộp, nhưng bài chưa có hạn nộp."
+            )
     
     breakdown = build_detailed_breakdown(
         sub["answer_key"],
@@ -2417,10 +2546,32 @@ def get_submission_detail(submission_id: int, user: dict = Depends(get_current_u
         sa_score_per_q=float(sub.get("sa_score_per_q") or 0.50),
         question_titles_raw=sub.get("question_titles") or "{}"
     )
+
+    exp_map = {(qi["q_type"], int(qi["q_number"])): (qi.get("explanation") or "") for qi in q_items}
+    for idx, q in enumerate(breakdown["mc"], start=1):
+        q["q_number"] = idx
+        q["explanation"] = exp_map.get(("mc", idx), "") if can_view else ""
+        if not can_view:
+            q["correct_answer"] = ""
+    for idx, q in enumerate(breakdown["sa"], start=1):
+        q["q_number"] = idx
+        q["explanation"] = exp_map.get(("sa", idx), "") if can_view else ""
+        if not can_view:
+            q["correct_answer"] = ""
+    if not can_view:
+        for q in breakdown["tf"]:
+            for s in q["subs"]:
+                s["correct_answer"] = ""
+
     result = dict(sub)
     result["raw_score"] = float(result["raw_score"]) if result.get("raw_score") is not None else 0.0
     result["max_score"] = float(result["max_score"]) if result.get("max_score") is not None else 0.0
     result["score"] = float(result["score"]) if result.get("score") is not None else 0.0
+    result["can_view_answers"] = can_view
+    result["reveal_policy"] = rev_pol
+    result["reveal_message"] = reveal_message
+    if not can_view:
+        result.pop("answer_key", None)
     result["breakdown"] = breakdown
     return result
 
@@ -2528,6 +2679,12 @@ def get_exams(user: dict = Depends(get_current_user)):
     with db() as (conn, cursor):
         cursor.execute("SELECT * FROM exams ORDER BY id DESC")
         rows = cursor.fetchall()
+        cursor.execute("""
+            SELECT owner_id, COUNT(*) AS total_q,
+                   SUM(CASE WHEN COALESCE(TRIM(explanation), '') != '' THEN 1 ELSE 0 END) AS exp_cnt
+            FROM question_items WHERE owner_type = 'exam' GROUP BY owner_id
+        """)
+        q_meta = {r["owner_id"]: r for r in cursor.fetchall()}
     
     res = []
     for r in rows:
@@ -2539,6 +2696,11 @@ def get_exams(user: dict = Depends(get_current_user)):
         item["tf_score_3"] = float(item["tf_score_3"]) if item.get("tf_score_3") is not None else 0.50
         item["tf_score_4"] = float(item["tf_score_4"]) if item.get("tf_score_4") is not None else 1.00
         item["sa_score_per_q"] = float(item["sa_score_per_q"]) if item.get("sa_score_per_q") is not None else 0.50
+        item["exam_mode"] = item.get("exam_mode") or "standard"
+        item["hsa_config"] = item.get("hsa_config") or "{}"
+        qm = q_meta.get(item["id"])
+        item["question_items_count"] = int(qm["total_q"]) if qm else 0
+        item["explanations_count"] = int(qm["exp_cnt"] or 0) if qm else 0
         if user["role"] != "teacher":
             item.pop("answer_key", None)
         res.append(item)
@@ -2563,65 +2725,95 @@ class ExamCreate(BaseModel):
     tf_score_4: Optional[float] = 1.00
     sa_score_per_q: Optional[float] = 0.50
     question_titles: Optional[str] = "{}"
+    exam_mode: Optional[str] = "standard"
+    hsa_config: Optional[str] = "{}"
 
 @app.post("/api/exams")
 def create_exam(e: ExamCreate, teacher: dict = Depends(require_teacher)):
     with db() as (conn, cursor):
+        exam_mode = "hsa" if e.exam_mode == "hsa" else "standard"
         mc_c = e.mc_count or 0
         tf_c = e.tf_count or 0
         sa_c = e.sa_count or 0
         cleaned_key = sanitize_and_clean_answer_key(e.answer_key or "{}", mc_c, tf_c, sa_c)
         cleaned_titles = sanitize_question_titles(e.question_titles or "{}", mc_c, tf_c, sa_c)
+        hsa_cfg_raw = e.hsa_config or "{}"
+        if exam_mode == "hsa":
+            hsa_cfg = normalize_hsa_config(hsa_cfg_raw)
+            hsa_cfg_raw = json.dumps(hsa_cfg, ensure_ascii=False)
+            duration_min = 195
+        else:
+            duration_min = e.duration_minutes or 60
 
         cursor.execute("""
             INSERT INTO exams (title, pdf_url, content, question_mathml, open_time, due_date, duration_minutes, mc_count, tf_count, sa_count, answer_key,
-                               mc_score_per_q, tf_score_1, tf_score_2, tf_score_3, tf_score_4, sa_score_per_q, question_titles)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                               mc_score_per_q, tf_score_1, tf_score_2, tf_score_3, tf_score_4, sa_score_per_q, question_titles, exam_mode, hsa_config)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING id
         """, (
-            e.title, e.pdf_url or "", e.content or "", e.question_mathml or "", e.open_time or "", e.due_date or "", e.duration_minutes or 60, mc_c, tf_c, sa_c, cleaned_key,
+            e.title, e.pdf_url or "", e.content or "", e.question_mathml or "", e.open_time or "", e.due_date or "", duration_min, mc_c, tf_c, sa_c, cleaned_key,
             e.mc_score_per_q or 0.25, e.tf_score_1 or 0.10, e.tf_score_2 or 0.25,
-            e.tf_score_3 or 0.50, e.tf_score_4 or 1.00, e.sa_score_per_q or 0.50, cleaned_titles
+            e.tf_score_3 or 0.50, e.tf_score_4 or 1.00, e.sa_score_per_q or 0.50, cleaned_titles, exam_mode, hsa_cfg_raw
         ))
+        new_id = cursor.fetchone()["id"]
+        if exam_mode == "hsa":
+            sync_hsa_question_slots(cursor, new_id, hsa_cfg)
+        else:
+            sync_standard_question_items(cursor, "exam", new_id, cleaned_key, mc_c, tf_c, sa_c)
         conn.commit()
-    return {"message": "Đã tạo đề kiểm tra thành công"}
+    return {"message": "Đã tạo đề kiểm tra thành công", "id": new_id}
 
 @app.put("/api/exams/{exam_id}")
 def update_exam(exam_id: int, e: ExamCreate, teacher: dict = Depends(require_teacher)):
     with db() as (conn, cursor):
+        exam_mode = "hsa" if e.exam_mode == "hsa" else "standard"
         mc_c = e.mc_count or 0
         tf_c = e.tf_count or 0
         sa_c = e.sa_count or 0
         cleaned_key = sanitize_and_clean_answer_key(e.answer_key or "{}", mc_c, tf_c, sa_c)
         cleaned_titles = sanitize_question_titles(e.question_titles or "{}", mc_c, tf_c, sa_c)
+        hsa_cfg_raw = e.hsa_config or "{}"
+        if exam_mode == "hsa":
+            hsa_cfg = normalize_hsa_config(hsa_cfg_raw)
+            hsa_cfg_raw = json.dumps(hsa_cfg, ensure_ascii=False)
+            duration_min = 195
+        else:
+            duration_min = e.duration_minutes or 60
 
         cursor.execute("""
             UPDATE exams
             SET title = %s, pdf_url = %s, content = %s, question_mathml = %s, open_time = %s, due_date = %s, duration_minutes = %s,
                 mc_count = %s, tf_count = %s, sa_count = %s, answer_key = %s,
-                mc_score_per_q = %s, tf_score_1 = %s, tf_score_2 = %s, tf_score_3 = %s, tf_score_4 = %s, sa_score_per_q = %s, question_titles = %s
+                mc_score_per_q = %s, tf_score_1 = %s, tf_score_2 = %s, tf_score_3 = %s, tf_score_4 = %s, sa_score_per_q = %s, question_titles = %s,
+                exam_mode = %s, hsa_config = %s
             WHERE id = %s
         """, (
-            e.title, e.pdf_url or "", e.content or "", e.question_mathml or "", e.open_time or "", e.due_date or "", e.duration_minutes or 60, mc_c, tf_c, sa_c, cleaned_key,
+            e.title, e.pdf_url or "", e.content or "", e.question_mathml or "", e.open_time or "", e.due_date or "", duration_min, mc_c, tf_c, sa_c, cleaned_key,
             e.mc_score_per_q or 0.25, e.tf_score_1 or 0.10, e.tf_score_2 or 0.25,
             e.tf_score_3 or 0.50, e.tf_score_4 or 1.00, e.sa_score_per_q or 0.50, cleaned_titles,
+            exam_mode, hsa_cfg_raw,
             exam_id
         ))
-        
-        cursor.execute("SELECT id, answer_text FROM exam_submissions WHERE exam_id = %s", (exam_id,))
-        subs = cursor.fetchall()
-        for sub in subs:
-            raw_score, max_score, score_10 = calculate_submission_score_details(
-                cleaned_key, sub["answer_text"],
-                mc_count=mc_c, tf_count=tf_c, sa_count=sa_c,
-                mc_score_per_q=e.mc_score_per_q or 0.25,
-                tf_score_1=e.tf_score_1 or 0.10,
-                tf_score_2=e.tf_score_2 or 0.25,
-                tf_score_3=e.tf_score_3 or 0.50,
-                tf_score_4=e.tf_score_4 or 1.00,
-                sa_score_per_q=e.sa_score_per_q or 0.50
-            )
-            cursor.execute("UPDATE exam_submissions SET raw_score = %s, max_score = %s, score = %s WHERE id = %s",
-                           (raw_score, max_score, score_10, sub["id"]))
+
+        if exam_mode == "hsa":
+            sync_hsa_question_slots(cursor, exam_id, hsa_cfg)
+        else:
+            sync_standard_question_items(cursor, "exam", exam_id, cleaned_key, mc_c, tf_c, sa_c)
+            cursor.execute("SELECT id, answer_text FROM exam_submissions WHERE exam_id = %s AND COALESCE(exam_mode, 'standard') = 'standard'", (exam_id,))
+            subs = cursor.fetchall()
+            for sub in subs:
+                raw_score, max_score, score_10 = calculate_submission_score_details(
+                    cleaned_key, sub["answer_text"],
+                    mc_count=mc_c, tf_count=tf_c, sa_count=sa_c,
+                    mc_score_per_q=e.mc_score_per_q or 0.25,
+                    tf_score_1=e.tf_score_1 or 0.10,
+                    tf_score_2=e.tf_score_2 or 0.25,
+                    tf_score_3=e.tf_score_3 or 0.50,
+                    tf_score_4=e.tf_score_4 or 1.00,
+                    sa_score_per_q=e.sa_score_per_q or 0.50
+                )
+                cursor.execute("UPDATE exam_submissions SET raw_score = %s, max_score = %s, score = %s WHERE id = %s",
+                               (raw_score, max_score, score_10, sub["id"]))
 
         conn.commit()
     return {"message": "Đã cập nhật đề thi và chấm lại điểm!"}
@@ -2629,6 +2821,8 @@ def update_exam(exam_id: int, e: ExamCreate, teacher: dict = Depends(require_tea
 @app.delete("/api/exams/{exam_id}")
 def delete_exam(exam_id: int, teacher: dict = Depends(require_teacher)):
     with db() as (conn, cursor):
+        cursor.execute("DELETE FROM question_items WHERE owner_type = 'exam' AND owner_id = %s", (exam_id,))
+        cursor.execute("DELETE FROM exam_sessions WHERE exam_id = %s", (exam_id,))
         cursor.execute("DELETE FROM exam_submissions WHERE exam_id = %s", (exam_id,))
         cursor.execute("DELETE FROM exams WHERE id = %s", (exam_id,))
         conn.commit()
@@ -2636,7 +2830,7 @@ def delete_exam(exam_id: int, teacher: dict = Depends(require_teacher)):
 
 @app.get("/api/exam_submissions")
 def get_exam_submissions(exam_id: Optional[int] = None, user: dict = Depends(get_current_user)):
-    cols = "id, exam_id, user_id, student_id, student_code, student_name, raw_score, max_score, score, correct_count, total_questions, answered_count, wrong_questions, is_late, attempts, time_taken, created_at"
+    cols = "id, exam_id, user_id, student_id, student_code, student_name, raw_score, max_score, score, correct_count, total_questions, answered_count, wrong_questions, is_late, attempts, time_taken, exam_mode, hsa_mode, selected_sciences, section_scores, created_at"
     with db() as (conn, cursor):
         if user["role"] == "teacher":
             if exam_id:
@@ -2667,16 +2861,63 @@ def get_exam_submission_detail(submission_id: int, user: dict = Depends(get_curr
     with db() as (conn, cursor):
         cursor.execute("""
             SELECT s.*, e.answer_key, e.question_titles, e.mc_count, e.tf_count, e.sa_count, e.title as exam_title,
+                   e.exam_mode as ex_mode, e.hsa_config,
                    e.mc_score_per_q, e.tf_score_1, e.tf_score_2, e.tf_score_3, e.tf_score_4, e.sa_score_per_q
             FROM exam_submissions s
             JOIN exams e ON s.exam_id = e.id
             WHERE s.id = %s
         """, (submission_id,))
         sub = cursor.fetchone()
+        q_items = []
+        if sub:
+            cursor.execute("""
+                SELECT subject, q_number, q_type, cluster_label, correct_answer, explanation, updated_at
+                FROM question_items WHERE owner_type = 'exam' AND owner_id = %s
+                ORDER BY subject, q_number
+            """, (sub["exam_id"],))
+            q_items = [dict(x) for x in cursor.fetchall()]
     if not sub:
         raise HTTPException(status_code=404, detail="Bài nộp không tồn tại!")
     if user["role"] != "teacher" and sub.get("user_id") != user["id"]:
         raise HTTPException(status_code=403, detail="Bạn không có quyền xem bài làm này")
+
+    result = dict(sub)
+    result["raw_score"] = float(result["raw_score"]) if result.get("raw_score") is not None else 0.0
+    result["max_score"] = float(result["max_score"]) if result.get("max_score") is not None else 0.0
+    result["score"] = float(result["score"]) if result.get("score") is not None else 0.0
+    for k in ["mc_score_per_q", "tf_score_1", "tf_score_2", "tf_score_3", "tf_score_4", "sa_score_per_q"]:
+        if result.get(k) is not None:
+            result[k] = float(result[k])
+
+    is_hsa = (result.get("ex_mode") == "hsa") or (result.get("exam_mode") == "hsa")
+    result["exam_mode"] = "hsa" if is_hsa else "standard"
+    result["can_view_answers"] = True
+
+    if is_hsa:
+        hsa_cfg = normalize_hsa_config(result.get("hsa_config") or "{}")
+        selected_sci = []
+        try:
+            selected_sci = json.loads(result.get("selected_sciences") or "[]")
+        except Exception:
+            selected_sci = []
+        sec_scores = {}
+        try:
+            sec_scores = json.loads(result.get("section_scores") or "{}")
+        except Exception:
+            sec_scores = {}
+        ans_map = {}
+        try:
+            ans_map = json.loads(result.get("answer_text") or "{}")
+        except Exception:
+            ans_map = {}
+        hsa_mode = result.get("hsa_mode") or "full"
+        hsa_breakdown = build_hsa_breakdown(hsa_cfg, q_items, ans_map, hsa_mode, selected_sci)
+        result["hsa_mode"] = hsa_mode
+        result["selected_sciences"] = selected_sci
+        result["section_scores"] = sec_scores
+        result["hsa_breakdown"] = hsa_breakdown
+        result["breakdown"] = {"mc": [], "tf": [], "sa": []}
+        return result
 
     breakdown = build_detailed_breakdown(
         sub["answer_key"],
@@ -2692,13 +2933,13 @@ def get_exam_submission_detail(submission_id: int, user: dict = Depends(get_curr
         sa_score_per_q=float(sub.get("sa_score_per_q") or 0.50),
         question_titles_raw=sub.get("question_titles") or "{}"
     )
-    result = dict(sub)
-    result["raw_score"] = float(result["raw_score"]) if result.get("raw_score") is not None else 0.0
-    result["max_score"] = float(result["max_score"]) if result.get("max_score") is not None else 0.0
-    result["score"] = float(result["score"]) if result.get("score") is not None else 0.0
-    for k in ["mc_score_per_q", "tf_score_1", "tf_score_2", "tf_score_3", "tf_score_4", "sa_score_per_q"]:
-        if result.get(k) is not None:
-            result[k] = float(result[k])
+    exp_map = {(qi["q_type"], int(qi["q_number"])): (qi.get("explanation") or "") for qi in q_items}
+    for idx, q in enumerate(breakdown["mc"], start=1):
+        q["q_number"] = idx
+        q["explanation"] = exp_map.get(("mc", idx), "")
+    for idx, q in enumerate(breakdown["sa"], start=1):
+        q["q_number"] = idx
+        q["explanation"] = exp_map.get(("sa", idx), "")
     result["breakdown"] = breakdown
     return result
 
@@ -2826,6 +3067,8 @@ def regrade_item(cursor, item_type: str, item_id: int) -> int:
     if not item:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài tập/đề kiểm tra")
     item_dict = dict(item)
+    if item_type == "exam" and item_dict.get("exam_mode") == "hsa":
+        return regrade_hsa_exam(cursor, item_id, item_dict)
     cursor.execute(f"SELECT id, answer_text FROM {sub_tbl} WHERE {fk_col} = %s", (item_id,))
     subs = cursor.fetchall()
     for sub in subs:
@@ -3423,3 +3666,1685 @@ def get_dashboard_stats(teacher: dict = Depends(require_teacher)):
         "total_exam_submissions": total_ex_subs,
         "attendance_rate": attendance_rate
     }
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# PHÒNG LUYỆN THI HSA, ĐÁP ÁN & GIẢI THÍCH (.TXT/.TEX), BÀI HỌC LUYỆN TẬP
+# ═══════════════════════════════════════════════════════════════════════════════
+
+HSA_SUBJECTS = ("TOAN", "VAN", "LI", "HOA", "SINH", "SU", "DIA", "ANH")
+HSA_SCIENCE_SUBJECTS = ("LI", "HOA", "SINH", "SU", "DIA")
+HSA_NATURAL_SCIENCE = ("LI", "HOA", "SINH")
+HSA_SOCIAL_SCIENCE = ("SU", "DIA")
+
+HSA_SUBJECT_LABELS = {
+    "TOAN": "Toán học & xử lí số liệu",
+    "VAN": "Văn học - Ngôn ngữ",
+    "LI": "Vật lí",
+    "HOA": "Hóa học",
+    "SINH": "Sinh học",
+    "SU": "Lịch sử",
+    "DIA": "Địa lí",
+    "ANH": "Tiếng Anh",
+    "GENERAL": "Chung",
+}
+
+HSA_PART_META = {
+    "quant": {"label": "Định lượng", "full_label": "Toán học và xử lí số liệu", "duration_minutes": 75, "subjects": ["TOAN"]},
+    "qual": {"label": "Định tính", "full_label": "Văn học - Ngôn ngữ", "duration_minutes": 60, "subjects": ["VAN"]},
+    "science": {"label": "Khoa học", "full_label": "Khoa học (3 môn tự chọn)", "duration_minutes": 60, "subjects": []},
+    "english": {"label": "Tiếng Anh", "full_label": "Tiếng Anh", "duration_minutes": 60, "subjects": ["ANH"]},
+}
+
+HSA_SAMPLE_FILE = """// Mỗi câu: @@CAU, @@DAPAN, @@GIAITHICH
+@@MON TOAN
+
+@@CAU 1
+@@DAPAN B
+@@GIAITHICH
+Hàm số $y = x^3 - 3x$ có $y' = 3x^2 - 3 = 0 \\Leftrightarrow x = \\pm 1$.
+Giá trị cực đại là $y(-1) = 2$.
+
+@@CAU 2
+@@DAPAN -3/2
+@@GIAITHICH
+$$2x + 3 = 0 \\Leftrightarrow x = -\\frac{3}{2}$$
+
+@@MON VAN
+
+@@CAU 1
+@@DAPAN A
+@@GIAITHICH
+Từ viết đúng chính tả là "chẩn đoán"; "chuẩn đoán" là lỗi thường gặp.
+
+@@MON LI
+
+@@CAU 1
+@@DAPAN 6
+@@GIAITHICH
+Định luật II Newton: $F = ma = 2 \\cdot 3 = 6$ (N).
+
+@@MON HOA
+
+@@CAU 1
+@@DAPAN C
+@@GIAITHICH
+$$\\ce{Fe + 2HCl -> FeCl2 + H2 ^}$$
+$n_{\\ce{H2}} = n_{\\ce{Fe}} = 0{,}1$ mol, nên $V = 0{,}1 \\cdot 24{,}79 = 2{,}479$ (L) ở đkc."""
+
+
+def default_hsa_config() -> dict:
+    return {
+        "allowed_parts": ["quant", "qual", "science", "english"],
+        "allow_full_mock": True,
+        "science_17_order": ["LI", "HOA", "SINH", "SU", "DIA"],
+        "pdf_urls": {"quant": "", "qual": "", "science": "", "english": ""},
+        "subjects": {
+            "TOAN": {"mc_count": 35, "sa_count": 15, "sa_numbers": list(range(36, 51)), "clusters": []},
+            "VAN": {
+                "mc_count": 50, "sa_count": 0, "sa_numbers": [],
+                "clusters": [
+                    {"label": "Chùm 1", "start": 26, "end": 30},
+                    {"label": "Chùm 2", "start": 31, "end": 35},
+                    {"label": "Chùm 3", "start": 36, "end": 40},
+                    {"label": "Chùm 4", "start": 41, "end": 45},
+                    {"label": "Chùm 5", "start": 46, "end": 50},
+                ],
+            },
+            "ANH": {
+                "mc_count": 50, "sa_count": 0, "sa_numbers": [],
+                "clusters": [
+                    {"label": "Chùm 1", "start": 36, "end": 40},
+                    {"label": "Chùm 2", "start": 41, "end": 45},
+                    {"label": "Chùm 3", "start": 46, "end": 50},
+                ],
+            },
+            "LI": {"mc_count": 16, "sa_count": 1, "sa_numbers": [17], "clusters": [{"label": "Chùm 1", "start": 12, "end": 14}]},
+            "HOA": {"mc_count": 16, "sa_count": 1, "sa_numbers": [17], "clusters": [{"label": "Chùm 1", "start": 12, "end": 14}]},
+            "SINH": {"mc_count": 16, "sa_count": 1, "sa_numbers": [17], "clusters": [{"label": "Chùm 1", "start": 12, "end": 14}]},
+            "SU": {"mc_count": 17, "sa_count": 0, "sa_numbers": [], "clusters": [{"label": "Chùm 1", "start": 12, "end": 14}]},
+            "DIA": {"mc_count": 17, "sa_count": 0, "sa_numbers": [], "clusters": [{"label": "Chùm 1", "start": 12, "end": 14}]},
+        },
+        "durations": {"quant": 75, "qual": 60, "science": 60, "english": 60},
+    }
+
+
+def normalize_hsa_config(raw: Any) -> dict:
+    base = default_hsa_config()
+    if isinstance(raw, str):
+        try:
+            data = json.loads(raw or "{}")
+        except Exception:
+            data = {}
+    elif isinstance(raw, dict):
+        data = raw
+    else:
+        data = {}
+
+    if isinstance(data.get("allowed_parts"), list):
+        parts = [p for p in data["allowed_parts"] if p in HSA_PART_META]
+        if parts:
+            base["allowed_parts"] = parts
+    if "allow_full_mock" in data:
+        base["allow_full_mock"] = bool(data["allow_full_mock"])
+    if isinstance(data.get("pdf_urls"), dict):
+        for p in ("quant", "qual", "science", "english"):
+            base["pdf_urls"][p] = str(data["pdf_urls"].get(p) or "").strip()
+    if isinstance(data.get("durations"), dict):
+        for p in ("quant", "qual", "science", "english"):
+            try:
+                v = int(data["durations"].get(p, base["durations"][p]))
+                base["durations"][p] = max(1, v)
+            except Exception:
+                pass
+    if isinstance(data.get("science_17_order"), list):
+        order = [s for s in data["science_17_order"] if s in HSA_SCIENCE_SUBJECTS]
+        for s in HSA_SCIENCE_SUBJECTS:
+            if s not in order:
+                order.append(s)
+        base["science_17_order"] = order
+
+    if isinstance(data.get("subjects"), dict):
+        for subj in HSA_SUBJECTS:
+            sc = data["subjects"].get(subj)
+            if not isinstance(sc, dict):
+                continue
+            mc_c = max(0, int(sc.get("mc_count", 0) or 0))
+            sa_c = max(0, int(sc.get("sa_count", 0) or 0))
+            if subj in ("VAN", "ANH"):
+                sa_c = 0
+            total = mc_c + sa_c
+            # Danh sách số câu điền đáp án (mặc định nằm cuối dãy, giáo viên có thể chỉ định)
+            raw_sa_nums = sc.get("sa_numbers")
+            sa_nums = []
+            if isinstance(raw_sa_nums, list):
+                for n in raw_sa_nums:
+                    try:
+                        ni = int(n)
+                        if 1 <= ni <= total and ni not in sa_nums:
+                            sa_nums.append(ni)
+                    except Exception:
+                        pass
+            if len(sa_nums) != sa_c:
+                sa_nums = list(range(mc_c + 1, total + 1)) if sa_c > 0 else []
+            sa_nums.sort()
+
+            clusters = []
+            if isinstance(sc.get("clusters"), list):
+                for c in sc["clusters"]:
+                    if not isinstance(c, dict):
+                        continue
+                    try:
+                        st = int(c.get("start", 0))
+                        en = int(c.get("end", 0))
+                    except Exception:
+                        continue
+                    if 1 <= st <= en <= max(1, total) and total > 0:
+                        clusters.append({
+                            "label": str(c.get("label") or f"Chùm {len(clusters) + 1}").strip(),
+                            "start": st,
+                            "end": en,
+                        })
+            base["subjects"][subj] = {
+                "mc_count": mc_c,
+                "sa_count": sa_c,
+                "sa_numbers": sa_nums,
+                "clusters": clusters,
+            }
+    return base
+
+
+def compute_science_counts(selected: List[str], hsa_cfg: dict) -> Dict[str, int]:
+    """Quy tắc 17 + 17 + 16: hai môn cùng lĩnh vực được 17 câu, môn còn lại 16 câu.
+    Nếu đề thử nhỏ hơn 50 câu, giữ đúng tổng số câu thực tế cấu hình của từng môn."""
+    subj_cfg = hsa_cfg.get("subjects", {})
+    # Kiểm tra xem có phải đề đầy đủ (các môn >= 16 câu) hay đề thử nhỏ
+    configured_totals = {s: int(subj_cfg.get(s, {}).get("mc_count", 0)) + int(subj_cfg.get(s, {}).get("sa_count", 0)) for s in selected}
+    if any(t < 16 for t in configured_totals.values()):
+        return configured_totals
+
+    nat = [s for s in selected if s in HSA_NATURAL_SCIENCE]
+    soc = [s for s in selected if s in HSA_SOCIAL_SCIENCE]
+    counts: Dict[str, int] = {}
+    if len(nat) == 2 and len(soc) == 1:
+        for s in nat:
+            counts[s] = 17
+        counts[soc[0]] = 16
+    elif len(soc) == 2 and len(nat) == 1:
+        for s in soc:
+            counts[s] = 17
+        counts[nat[0]] = 16
+    else:
+        # Cả 3 môn đều là Khoa học Tự nhiên: 2 môn đầu theo ưu tiên được 17, môn còn lại 16
+        order = hsa_cfg.get("science_17_order") or ["LI", "HOA", "SINH", "SU", "DIA"]
+        ordered = sorted(selected, key=lambda x: order.index(x) if x in order else 99)
+        counts[ordered[0]] = 17
+        counts[ordered[1]] = 17
+        counts[ordered[2]] = 16
+    return counts
+
+
+def get_hsa_question_map(hsa_cfg: dict, subject: str, limit_count: Optional[int] = None) -> List[dict]:
+    """Trả về danh sách cấu trúc câu hỏi (q_number, q_type, cluster_label) cho một môn HSA."""
+    sc = (hsa_cfg.get("subjects") or {}).get(subject, {})
+    mc_c = int(sc.get("mc_count", 0) or 0)
+    sa_c = int(sc.get("sa_count", 0) or 0)
+    total = mc_c + sa_c
+    if limit_count is not None:
+        total = min(total, max(0, int(limit_count)))
+    sa_set = set(int(x) for x in (sc.get("sa_numbers") or []))
+    clusters = sc.get("clusters") or []
+
+    out = []
+    for q_num in range(1, total + 1):
+        q_type = "sa" if q_num in sa_set else "mc"
+        c_label = ""
+        for cl in clusters:
+            if cl["start"] <= q_num <= cl["end"]:
+                c_label = cl["label"]
+                break
+        out.append({"subject": subject, "q_number": q_num, "q_type": q_type, "cluster_label": c_label})
+    return out
+
+
+def sync_hsa_question_slots(cursor, exam_id: int, hsa_cfg: dict):
+    """Đồng bộ khung question_items cho đề HSA mà KHÔNG làm mất đáp án/giải thích đã nạp."""
+    valid_keys = set()
+    for subj in HSA_SUBJECTS:
+        q_list = get_hsa_question_map(hsa_cfg, subj)
+        for q in q_list:
+            key = (subj, q["q_number"], q["q_type"])
+            valid_keys.add(key)
+            cursor.execute("""
+                INSERT INTO question_items (owner_type, owner_id, subject, q_number, q_type, cluster_label)
+                VALUES ('exam', %s, %s, %s, %s, %s)
+                ON CONFLICT (owner_type, owner_id, subject, q_number, q_type)
+                DO UPDATE SET cluster_label = EXCLUDED.cluster_label
+            """, (exam_id, subj, q["q_number"], q["q_type"], q["cluster_label"]))
+    cursor.execute("""
+        SELECT id, subject, q_number, q_type FROM question_items
+        WHERE owner_type = 'exam' AND owner_id = %s
+    """, (exam_id,))
+    for row in cursor.fetchall():
+        if (row["subject"], int(row["q_number"]), row["q_type"]) not in valid_keys:
+            cursor.execute("DELETE FROM question_items WHERE id = %s", (row["id"],))
+
+
+def sync_standard_question_items(cursor, owner_type: str, owner_id: int, answer_key_raw: str, mc_count: int, tf_count: int, sa_count: int):
+    """Đồng bộ bảng question_items từ answer_key của đề thường / BTVN (giữ nguyên explanation cũ)."""
+    try:
+        key = json.loads(answer_key_raw or "{}")
+    except Exception:
+        key = {}
+    valid_keys = set()
+    mc_key = key.get("mc", {}) if isinstance(key.get("mc"), dict) else {}
+    for i in range(1, max(0, mc_count) + 1):
+        valid_keys.add(("GENERAL", i, "mc"))
+        ans = str(mc_key.get(str(i), "") or "").strip().upper()
+        cursor.execute("""
+            INSERT INTO question_items (owner_type, owner_id, subject, q_number, q_type, correct_answer)
+            VALUES (%s, %s, 'GENERAL', %s, 'mc', %s)
+            ON CONFLICT (owner_type, owner_id, subject, q_number, q_type)
+            DO UPDATE SET correct_answer = EXCLUDED.correct_answer, updated_at = now()
+        """, (owner_type, owner_id, i, ans))
+    sa_key = key.get("sa", {}) if isinstance(key.get("sa"), dict) else {}
+    for i in range(1, max(0, sa_count) + 1):
+        valid_keys.add(("GENERAL", i, "sa"))
+        ans = str(sa_key.get(str(i), "") or "").strip()
+        cursor.execute("""
+            INSERT INTO question_items (owner_type, owner_id, subject, q_number, q_type, correct_answer)
+            VALUES (%s, %s, 'GENERAL', %s, 'sa', %s)
+            ON CONFLICT (owner_type, owner_id, subject, q_number, q_type)
+            DO UPDATE SET correct_answer = EXCLUDED.correct_answer, updated_at = now()
+        """, (owner_type, owner_id, i, ans))
+
+    cursor.execute("""
+        SELECT id, subject, q_number, q_type FROM question_items
+        WHERE owner_type = %s AND owner_id = %s AND q_type IN ('mc', 'sa')
+    """, (owner_type, owner_id))
+    for row in cursor.fetchall():
+        if (row["subject"], int(row["q_number"]), row["q_type"]) not in valid_keys:
+            cursor.execute("DELETE FROM question_items WHERE id = %s", (row["id"],))
+
+
+def sync_lesson_question_slots(cursor, lesson_id: int, mc_count: int, sa_count: int):
+    """Đồng bộ khung câu hỏi luyện tập cho Bài học (MC: 1..mc_count, SA: mc_count+1..mc_count+sa_count)."""
+    valid_keys = set()
+    for i in range(1, max(0, mc_count) + 1):
+        valid_keys.add(("GENERAL", i, "mc"))
+        cursor.execute("""
+            INSERT INTO question_items (owner_type, owner_id, subject, q_number, q_type)
+            VALUES ('lesson', %s, 'GENERAL', %s, 'mc')
+            ON CONFLICT (owner_type, owner_id, subject, q_number, q_type) DO NOTHING
+        """, (lesson_id, i))
+    for j in range(1, max(0, sa_count) + 1):
+        q_num = mc_count + j
+        valid_keys.add(("GENERAL", q_num, "sa"))
+        cursor.execute("""
+            INSERT INTO question_items (owner_type, owner_id, subject, q_number, q_type)
+            VALUES ('lesson', %s, 'GENERAL', %s, 'sa')
+            ON CONFLICT (owner_type, owner_id, subject, q_number, q_type) DO NOTHING
+        """, (lesson_id, q_num))
+    cursor.execute("""
+        SELECT id, subject, q_number, q_type FROM question_items
+        WHERE owner_type = 'lesson' AND owner_id = %s
+    """, (lesson_id,))
+    for row in cursor.fetchall():
+        if (row["subject"], int(row["q_number"]), row["q_type"]) not in valid_keys:
+            cursor.execute("DELETE FROM question_items WHERE id = %s", (row["id"],))
+
+
+def validate_hsa_sa_value(raw: str) -> Tuple[bool, str]:
+    """Kiểm tra nghiêm ngặt đáp án điền số HSA: số nguyên (-1) hoặc phân số tối giản (-3/4), không đơn vị."""
+    s = str(raw if raw is not None else "").strip()
+    if not s:
+        return False, "Đáp án đang trống. Nhập số nguyên (vd: -1) hoặc phân số tối giản (vd: -3/4)."
+    if re.search(r"\s", s):
+        return False, f"Không được chứa khoảng trắng hoặc đơn vị ('{s}'). Chỉ nhập số nguyên hoặc phân số tối giản."
+    if "," in s or "." in s:
+        return False, f"Không dùng số thập phân ('{s}'). Hãy đổi sang phân số tối giản (vd: 1/2, -3/4)."
+    if s.startswith("+"):
+        return False, f"Không viết dấu '+' ở đầu ('{s}')."
+    if s == "-0":
+        return False, "Không viết '-0', hãy viết '0'."
+    if re.fullmatch(r"-?\d+", s):
+        return True, ""
+    m = re.fullmatch(r"(-?\d+)/(-?\d+)", s)
+    if m:
+        num = int(m.group(1))
+        den = int(m.group(2))
+        if den == 0:
+            return False, f"Mẫu số không được bằng 0 ('{s}')."
+        if den < 0:
+            fixed = f"{-num}/{-den}" if -den != 1 else f"{-num}"
+            return False, f"Đưa dấu trừ lên tử số (sửa '{s}' thành '{fixed}')."
+        if num == 0:
+            return False, f"Phân số '{s}' phải viết gọn thành '0'."
+        if den == 1:
+            return False, f"Phân số '{s}' phải viết gọn thành số nguyên '{num}'."
+        g = math.gcd(abs(num), den)
+        if g != 1:
+            rn, rd = num // g, den // g
+            fixed = f"{rn}" if rd == 1 else f"{rn}/{rd}"
+            return False, f"Phân số '{s}' chưa tối giản (sửa thành '{fixed}')."
+        return True, ""
+    return False, f"Đáp án '{s}' sai định dạng. Chỉ chấp nhận số nguyên (vd: -1) hoặc phân số tối giản (vd: -3/4), không nhập đơn vị."
+
+
+def hsa_sa_equal(correct_raw: Any, student_raw: Any) -> bool:
+    """Chấm điểm câu điền đáp án HSA: bắt buộc khớp đúng số nguyên hoặc phân số tối giản (chặn 2/4)."""
+    c = str(correct_raw if correct_raw is not None else "").strip()
+    s = str(student_raw if student_raw is not None else "").strip().replace("−", "-")
+    if not c or not s:
+        return False
+    ok_s, _ = validate_hsa_sa_value(s)
+    if not ok_s:
+        return False
+    return c == s
+
+
+def check_latex_delimiters(text: str, start_line: int) -> List[dict]:
+    """Kiểm tra dấu $ và $$ cân bằng (bỏ qua \\$), trả về lỗi kèm số dòng chính xác."""
+    errors = []
+    if not text:
+        return errors
+    in_display = False
+    in_inline = False
+    open_line = start_line
+    cur_line = start_line
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch == "\n":
+            cur_line += 1
+            i += 1
+            continue
+        if ch == "\\" and i + 1 < n:
+            if text[i + 1] == "$":
+                i += 2
+                continue
+            if text[i + 1] == "\\":
+                i += 2
+                continue
+        if ch == "$":
+            is_double = (i + 1 < n and text[i + 1] == "$")
+            if is_double:
+                if in_inline:
+                    errors.append({
+                        "line": cur_line,
+                        "message": "Gặp '$$' khi công thức trong dòng '$...$' chưa đóng.",
+                        "hint": f"Kiểm tra và đóng dấu '$' mở từ dòng {open_line}."
+                    })
+                    return errors
+                if in_display:
+                    in_display = False
+                else:
+                    in_display = True
+                    open_line = cur_line
+                i += 2
+                continue
+            else:
+                if in_display:
+                    errors.append({
+                        "line": cur_line,
+                        "message": "Gặp dấu '$' lẻ bên trong khối công thức '$$...$$'.",
+                        "hint": "Dùng '\\$' nếu muốn viết ký hiệu đô la thường, hoặc đóng '$$' trước."
+                    })
+                    return errors
+                if in_inline:
+                    in_inline = False
+                else:
+                    in_inline = True
+                    open_line = cur_line
+                i += 1
+                continue
+        i += 1
+
+    if in_display:
+        errors.append({
+            "line": open_line,
+            "message": "Thiếu dấu đóng '$$' cho công thức riêng dòng.",
+            "hint": "Thêm '$$' vào cuối công thức."
+        })
+    elif in_inline:
+        errors.append({
+            "line": open_line,
+            "message": "Thiếu dấu đóng '$' cho công thức trong dòng.",
+            "hint": "Thêm '$' vào cuối công thức hoặc dùng '\\$' nếu là ký hiệu đô la thường."
+        })
+    return errors
+
+
+def check_explanation_image_urls(text: str, start_line: int) -> List[dict]:
+    """Kiểm tra cú pháp ảnh ![alt](url) — chỉ cho phép http:// hoặc https://."""
+    errors = []
+    if not text:
+        return errors
+    for offset, line in enumerate(text.split("\n")):
+        for m in re.finditer(r"!\[[^\]]*\]\(([^)]*)\)", line):
+            url = m.group(1).strip()
+            if not (url.startswith("http://") or url.startswith("https://")):
+                errors.append({
+                    "line": start_line + offset,
+                    "message": f"URL ảnh không hợp lệ: '{url}'.",
+                    "hint": "URL ảnh phải bắt đầu bằng https:// hoặc http://."
+                })
+    return errors
+
+
+def _get_owner_context(cursor, owner_type: str, owner_id: int) -> Tuple[dict, List[dict], int]:
+    """Lấy thông tin đề/BTVN/bài học, danh sách câu hiện có, và số bài đã nộp."""
+    if owner_type == "exam":
+        cursor.execute("SELECT * FROM exams WHERE id = %s", (owner_id,))
+        item = cursor.fetchone()
+        if not item:
+            raise HTTPException(status_code=404, detail="Không tìm thấy đề thi")
+        item = dict(item)
+        cursor.execute("SELECT COUNT(*) AS cnt FROM exam_submissions WHERE exam_id = %s", (owner_id,))
+        sub_cnt = int(cursor.fetchone()["cnt"] or 0)
+        if item.get("exam_mode") == "hsa":
+            hsa_cfg = normalize_hsa_config(item.get("hsa_config") or "{}")
+            sync_hsa_question_slots(cursor, owner_id, hsa_cfg)
+        else:
+            sync_standard_question_items(cursor, "exam", owner_id, item.get("answer_key") or "{}",
+                                         int(item.get("mc_count") or 0), int(item.get("tf_count") or 0), int(item.get("sa_count") or 0))
+    elif owner_type == "assignment":
+        cursor.execute("SELECT * FROM assignments WHERE id = %s", (owner_id,))
+        item = cursor.fetchone()
+        if not item:
+            raise HTTPException(status_code=404, detail="Không tìm thấy bài tập về nhà")
+        item = dict(item)
+        cursor.execute("SELECT COUNT(*) AS cnt FROM submissions WHERE assignment_id = %s", (owner_id,))
+        sub_cnt = int(cursor.fetchone()["cnt"] or 0)
+        sync_standard_question_items(cursor, "assignment", owner_id, item.get("answer_key") or "{}",
+                                     int(item.get("mc_count") or 0), int(item.get("tf_count") or 0), int(item.get("sa_count") or 0))
+    elif owner_type == "lesson":
+        cursor.execute("SELECT * FROM lessons WHERE id = %s", (owner_id,))
+        item = cursor.fetchone()
+        if not item:
+            raise HTTPException(status_code=404, detail="Không tìm thấy bài học")
+        item = dict(item)
+        cursor.execute("SELECT COUNT(*) AS cnt FROM lesson_submissions WHERE lesson_id = %s", (owner_id,))
+        sub_cnt = int(cursor.fetchone()["cnt"] or 0)
+        sync_lesson_question_slots(cursor, owner_id, int(item.get("mc_count") or 0), int(item.get("sa_count") or 0))
+    else:
+        raise HTTPException(status_code=400, detail="Loại nội dung không hợp lệ")
+
+    cursor.execute("""
+        SELECT id, subject, q_number, q_type, cluster_label, correct_answer, explanation, updated_at
+        FROM question_items
+        WHERE owner_type = %s AND owner_id = %s
+        ORDER BY subject ASC, q_number ASC, q_type ASC
+    """, (owner_type, owner_id))
+    q_rows = [dict(r) for r in cursor.fetchall()]
+    for r in q_rows:
+        if r.get("updated_at") is not None:
+            r["updated_at"] = r["updated_at"].isoformat()
+    return item, q_rows, sub_cnt
+
+
+def parse_answer_file_content(
+    owner_type: str,
+    owner_row: dict,
+    existing_questions: List[dict],
+    content: str
+) -> dict:
+    """Phân tích và kiểm tra lỗi nghiêm ngặt cho file đáp án .txt / .tex (UTF-8)."""
+    is_hsa = (owner_type == "exam" and owner_row.get("exam_mode") == "hsa")
+    raw = (content or "").lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+    lines = raw.split("\n")
+
+    errors: List[dict] = []
+    warnings: List[dict] = []
+    parsed_blocks: List[dict] = []
+
+    current_subject: Optional[str] = None if is_hsa else "GENERAL"
+    current_q: Optional[dict] = None
+    in_explanation = False
+
+    def finalize_q():
+        nonlocal current_q, in_explanation
+        if current_q is not None:
+            # Trim blank lines ở đầu và cuối giải thích
+            exp_lines = current_q["exp_lines"]
+            start_offset = 0
+            while exp_lines and not exp_lines[0].strip():
+                exp_lines.pop(0)
+                start_offset += 1
+            while exp_lines and not exp_lines[-1].strip():
+                exp_lines.pop()
+            current_q["explanation"] = "\n".join(exp_lines)
+            current_q["exp_start_line"] = (current_q["exp_line"] + 1 + start_offset) if current_q["exp_line"] else current_q["line"]
+            parsed_blocks.append(current_q)
+            current_q = None
+        in_explanation = False
+
+    def add_err(line_no: int, subject: Optional[str], q_num: Optional[int], message: str, hint: str):
+        errors.append({
+            "line": line_no,
+            "subject": subject or "—",
+            "q_number": q_num,
+            "message": message,
+            "hint": hint,
+        })
+
+    for idx, line in enumerate(lines, start=1):
+        stripped = line.strip()
+        if stripped.startswith("@@"):
+            in_explanation = False
+            parts = stripped.split(None, 1)
+            cmd = parts[0].upper()
+            arg = parts[1].strip() if len(parts) > 1 else ""
+
+            if cmd == "@@MON":
+                finalize_q()
+                subj = arg.upper()
+                if subj not in HSA_SUBJECTS:
+                    add_err(
+                        idx, subj or "—", None,
+                        f"Mã môn '{arg}' không hợp lệ.",
+                        "Chỉ dùng một trong các mã: TOAN, VAN, LI, HOA, SINH, SU, DIA, ANH."
+                    )
+                    current_subject = None
+                else:
+                    current_subject = subj
+            elif cmd == "@@CAU":
+                finalize_q()
+                if is_hsa and not current_subject:
+                    add_err(
+                        idx, None, None,
+                        "Thiếu lệnh @@MON trước @@CAU với đề HSA.",
+                        "Thêm dòng '@@MON TOAN' (hoặc VAN, LI, HOA, SINH, SU, DIA, ANH) phía trên."
+                    )
+                if not re.fullmatch(r"\d+", arg) or int(arg) <= 0:
+                    add_err(
+                        idx, current_subject, None,
+                        f"Số câu '{arg}' không hợp lệ.",
+                        "Gõ số nguyên dương, ví dụ: @@CAU 12"
+                    )
+                    current_q = None
+                else:
+                    current_q = {
+                        "line": idx,
+                        "subject": current_subject or "GENERAL",
+                        "q_number": int(arg),
+                        "answer": None,
+                        "answer_line": None,
+                        "has_explanation_cmd": False,
+                        "exp_line": None,
+                        "exp_lines": [],
+                    }
+            elif cmd == "@@DAPAN":
+                if current_q is None:
+                    add_err(
+                        idx, current_subject, None,
+                        "Lệnh @@DAPAN không nằm dưới câu @@CAU nào.",
+                        "Đặt dòng '@@CAU <số>' phía trên trước khi khai báo '@@DAPAN'."
+                    )
+                elif not arg:
+                    add_err(
+                        idx, current_q["subject"], current_q["q_number"],
+                        "Lệnh @@DAPAN đang để trống.",
+                        "Điền đáp án sau @@DAPAN, ví dụ: '@@DAPAN B' hoặc '@@DAPAN -3/2'."
+                    )
+                else:
+                    current_q["answer"] = arg
+                    current_q["answer_line"] = idx
+            elif cmd == "@@GIAITHICH":
+                if current_q is None:
+                    add_err(
+                        idx, current_subject, None,
+                        "Lệnh @@GIAITHICH không nằm dưới câu @@CAU nào.",
+                        "Đặt dòng '@@CAU <số>' phía trên trước khi viết '@@GIAITHICH'."
+                    )
+                else:
+                    current_q["has_explanation_cmd"] = True
+                    current_q["exp_line"] = idx
+                    in_explanation = True
+                    if arg:
+                        current_q["exp_lines"].append(arg)
+            else:
+                add_err(
+                    idx,
+                    current_q["subject"] if current_q else current_subject,
+                    current_q["q_number"] if current_q else None,
+                    f"Không nhận ra lệnh '{parts[0]}'.",
+                    "Chỉ hỗ trợ các lệnh: @@MON, @@CAU, @@DAPAN, @@GIAITHICH."
+                )
+        else:
+            if in_explanation and current_q is not None:
+                current_q["exp_lines"].append(line)
+            else:
+                if not stripped or stripped.startswith("//"):
+                    continue
+                add_err(
+                    idx,
+                    current_q["subject"] if current_q else current_subject,
+                    current_q["q_number"] if current_q else None,
+                    f"Dòng nội dung nằm ngoài vùng @@GIAITHICH: '{stripped[:60]}'.",
+                    "Thêm lệnh '@@GIAITHICH' phía trên, hoặc thêm '//' ở đầu nếu là dòng ghi chú."
+                )
+
+    finalize_q()
+
+    # Xây dựng bảng tra câu hỏi hiện có
+    by_subj_num: Dict[Tuple[str, int], List[dict]] = {}
+    for q in existing_questions:
+        by_subj_num.setdefault((q["subject"], int(q["q_number"])), []).append(q)
+
+    seen_keys = set()
+    matched_existing_keys = set()
+    preview_items: List[dict] = []
+    answer_changed_count = 0
+
+    for blk in parsed_blocks:
+        subj = blk["subject"]
+        q_num = blk["q_number"]
+        ans = blk["answer"]
+        exp = blk["explanation"]
+        q_key = (subj, q_num)
+
+        if is_hsa and subj not in HSA_SUBJECTS:
+            continue
+
+        if q_key in seen_keys:
+            add_err(
+                blk["line"], subj, q_num,
+                f"Trùng số câu {q_num} trong môn {subj}.",
+                "Xóa hoặc sửa số câu bị lặp trong file."
+            )
+            continue
+        seen_keys.add(q_key)
+
+        if ans is None:
+            add_err(
+                blk["line"], subj, q_num,
+                f"Câu {q_num} (môn {subj}) thiếu lệnh @@DAPAN.",
+                "Thêm dòng '@@DAPAN <đáp án>' ngay dưới dòng @@CAU."
+            )
+            continue
+
+        # Khớp với câu hỏi trong đề/BTVN/bài học
+        candidates = by_subj_num.get(q_key, [])
+        if not candidates:
+            add_err(
+                blk["line"], subj, q_num,
+                f"Câu {q_num} (môn {subj}) không tồn tại trong mục này.",
+                "Kiểm tra lại mã môn/số câu, hoặc cập nhật cấu trúc câu hỏi trước khi nạp."
+            )
+            continue
+
+        target_q = None
+        if len(candidates) == 1:
+            target_q = candidates[0]
+        else:
+            # Trường hợp đề thường / BTVN có cả TN Câu 1 và TLN Câu 1: phân loại theo dạng đáp án
+            if ans.strip().upper() in ("A", "B", "C", "D"):
+                target_q = next((c for c in candidates if c["q_type"] == "mc"), candidates[0])
+            else:
+                target_q = next((c for c in candidates if c["q_type"] == "sa"), candidates[0])
+
+        q_type = target_q["q_type"]
+        ans_valid = True
+        ans_clean = ans.strip()
+
+        if q_type == "mc":
+            if ans_clean.upper() not in ("A", "B", "C", "D"):
+                add_err(
+                    blk["answer_line"] or blk["line"], subj, q_num,
+                    f"Đáp án trắc nghiệm '{ans_clean}' không hợp lệ.",
+                    "Câu trắc nghiệm chỉ nhận A, B, C hoặc D."
+                )
+                ans_valid = False
+            else:
+                ans_clean = ans_clean.upper()
+        elif q_type == "sa":
+            if is_hsa:
+                ok_sa, err_msg = validate_hsa_sa_value(ans_clean)
+                if not ok_sa:
+                    add_err(
+                        blk["answer_line"] or blk["line"], subj, q_num,
+                        err_msg,
+                        "Nhập số nguyên (vd: -1) hoặc phân số tối giản (vd: -3/4), không kèm đơn vị."
+                    )
+                    ans_valid = False
+            else:
+                if not ans_clean:
+                    add_err(
+                        blk["answer_line"] or blk["line"], subj, q_num,
+                        "Đáp án câu trả lời ngắn đang trống.",
+                        "Nhập đáp án hợp lệ (vd: 1,5 hoặc 3/2)."
+                    )
+                    ans_valid = False
+
+        # Kiểm tra cú pháp $ / $$ và URL ảnh trong lời giải (luôn chạy để báo đủ lỗi trong 1 lần)
+        if exp:
+            for le in check_latex_delimiters(exp, blk["exp_start_line"]):
+                add_err(le["line"], subj, q_num, le["message"], le["hint"])
+            for ie in check_explanation_image_urls(exp, blk["exp_start_line"]):
+                add_err(ie["line"], subj, q_num, ie["message"], ie["hint"])
+        else:
+            warnings.append({
+                "line": blk["line"],
+                "subject": subj,
+                "q_number": q_num,
+                "message": f"Câu {q_num} ({subj}) thiếu @@GIAITHICH.",
+                "hint": "Vẫn lưu được; học sinh sẽ thấy 'Chưa có giải thích'."
+            })
+
+        if not ans_valid:
+            continue
+
+        matched_existing_keys.add((target_q["subject"], int(target_q["q_number"]), target_q["q_type"]))
+
+        old_ans = (target_q.get("correct_answer") or "").strip()
+        old_exp = (target_q.get("explanation") or "").strip()
+        new_exp = exp.strip()
+
+        if not old_ans and not old_exp:
+            status = "new"
+        elif old_ans != ans_clean:
+            status = "changed_answer"
+            answer_changed_count += 1
+        elif old_exp != new_exp:
+            status = "changed_explanation"
+        else:
+            status = "unchanged"
+
+        preview_items.append({
+            "subject": subj,
+            "subject_label": HSA_SUBJECT_LABELS.get(subj, subj),
+            "q_number": q_num,
+            "q_type": q_type,
+            "cluster_label": target_q.get("cluster_label") or "",
+            "old_answer": old_ans,
+            "new_answer": ans_clean,
+            "old_explanation": old_exp,
+            "new_explanation": exp,
+            "exp_start_line": blk["exp_start_line"],
+            "status": status,
+        })
+
+    # Cảnh báo câu có trong đề nhưng không có trong file
+    missing_count = 0
+    for q in existing_questions:
+        mk = (q["subject"], int(q["q_number"]), q["q_type"])
+        if mk not in matched_existing_keys:
+            missing_count += 1
+            if missing_count <= 30:
+                warnings.append({
+                    "line": None,
+                    "subject": q["subject"],
+                    "q_number": int(q["q_number"]),
+                    "message": f"Câu {q['q_number']} ({q['subject']}, {q['q_type'].upper()}) chưa có trong file — giữ nguyên dữ liệu cũ.",
+                    "hint": "Không cần sửa nếu bạn chỉ muốn cập nhật một phần."
+                })
+    if missing_count > 30:
+        warnings.append({
+            "line": None,
+            "subject": "—",
+            "q_number": None,
+            "message": f"Và {missing_count - 30} câu khác không có trong file — giữ nguyên dữ liệu cũ.",
+            "hint": ""
+        })
+
+    return {
+        "is_hsa": is_hsa,
+        "valid": len(errors) == 0,
+        "errors": errors,
+        "warnings": warnings,
+        "items": preview_items,
+        "summary": {
+            "parsed_count": len(preview_items),
+            "new_count": sum(1 for x in preview_items if x["status"] == "new"),
+            "changed_answer_count": answer_changed_count,
+            "changed_explanation_count": sum(1 for x in preview_items if x["status"] == "changed_explanation"),
+            "unchanged_count": sum(1 for x in preview_items if x["status"] == "unchanged"),
+            "missing_in_file_count": missing_count,
+            "error_count": len(errors),
+            "warning_count": len(warnings),
+        },
+    }
+
+
+def _sync_standard_answer_key_from_items(cursor, owner_type: str, owner_id: int):
+    """Đồng bộ ngược đáp án mc/sa từ question_items về JSON answer_key của assignment/exam thường."""
+    if owner_type not in ("assignment", "exam"):
+        return
+    tbl = "assignments" if owner_type == "assignment" else "exams"
+    cursor.execute(f"SELECT answer_key, mc_count, tf_count, sa_count FROM {tbl} WHERE id = %s", (owner_id,))
+    row = cursor.fetchone()
+    if not row:
+        return
+    try:
+        key = json.loads(row["answer_key"] or "{}")
+    except Exception:
+        key = {"mc": {}, "tf": {}, "sa": {}}
+    key.setdefault("mc", {})
+    key.setdefault("tf", {})
+    key.setdefault("sa", {})
+
+    cursor.execute("""
+        SELECT q_number, q_type, correct_answer FROM question_items
+        WHERE owner_type = %s AND owner_id = %s
+    """, (owner_type, owner_id))
+    for qi in cursor.fetchall():
+        if qi["q_type"] == "mc":
+            key["mc"][str(qi["q_number"])] = qi["correct_answer"] or ""
+        elif qi["q_type"] == "sa":
+            key["sa"][str(qi["q_number"])] = qi["correct_answer"] or ""
+    cleaned = sanitize_and_clean_answer_key(json.dumps(key), int(row["mc_count"] or 0), int(row["tf_count"] or 0), int(row["sa_count"] or 0))
+    cursor.execute(f"UPDATE {tbl} SET answer_key = %s WHERE id = %s", (cleaned, owner_id))
+
+
+def score_hsa_answers(hsa_cfg: dict, q_items: List[dict], answers_map: dict, hsa_mode: str, selected_sciences: List[str]) -> Tuple[int, int, dict, List[str]]:
+    """Chấm điểm HSA: mỗi câu đúng = 1 điểm, sai/bỏ trống = 0 điểm."""
+    q_by_subj: Dict[str, Dict[int, dict]] = {}
+    for qi in q_items:
+        q_by_subj.setdefault(qi["subject"], {})[int(qi["q_number"])] = qi
+
+    if hsa_mode == "quant":
+        sections = ["quant"]
+    elif hsa_mode == "qual":
+        sections = ["qual"]
+    elif hsa_mode == "science":
+        sections = ["science"]
+    elif hsa_mode == "english":
+        sections = ["english"]
+    else:
+        sections = ["quant", "qual", "science" if len(selected_sciences) == 3 else "english"]
+
+    section_scores = {}
+    total_correct = 0
+    total_q = 0
+    wrong_list: List[str] = []
+
+    for sec in sections:
+        if sec == "quant":
+            subj_counts = {"TOAN": len(get_hsa_question_map(hsa_cfg, "TOAN"))}
+        elif sec == "qual":
+            subj_counts = {"VAN": len(get_hsa_question_map(hsa_cfg, "VAN"))}
+        elif sec == "english":
+            subj_counts = {"ANH": len(get_hsa_question_map(hsa_cfg, "ANH"))}
+        else:
+            subj_counts = compute_science_counts(selected_sciences, hsa_cfg)
+
+        sec_correct = 0
+        sec_total = 0
+        sec_answered = 0
+        subjects_detail = {}
+
+        for subj, cnt in subj_counts.items():
+            q_slots = get_hsa_question_map(hsa_cfg, subj, limit_count=cnt)
+            subj_ans = answers_map.get(subj, {}) if isinstance(answers_map.get(subj), dict) else {}
+            s_correct = 0
+            s_total = len(q_slots)
+            s_answered = 0
+            for slot in q_slots:
+                qn = slot["q_number"]
+                qi = q_by_subj.get(subj, {}).get(qn, {})
+                c_ans = str(qi.get("correct_answer") or "").strip()
+                st_ans = str(subj_ans.get(str(qn)) or "").strip()
+                if st_ans:
+                    s_answered += 1
+                is_corr = False
+                if c_ans and st_ans:
+                    if slot["q_type"] == "mc":
+                        is_corr = st_ans.upper() == c_ans.upper()
+                    else:
+                        is_corr = hsa_sa_equal(c_ans, st_ans)
+                if is_corr:
+                    s_correct += 1
+                elif c_ans:
+                    wrong_list.append(f"{subj} Câu {qn}")
+            sec_correct += s_correct
+            sec_total += s_total
+            sec_answered += s_answered
+            subjects_detail[subj] = {
+                "label": HSA_SUBJECT_LABELS.get(subj, subj),
+                "correct": s_correct,
+                "score": s_correct,
+                "total": s_total,
+                "answered": s_answered,
+            }
+
+        section_scores[sec] = {
+            "label": HSA_PART_META[sec]["label"],
+            "correct": sec_correct,
+            "score": sec_correct,
+            "total": sec_total,
+            "answered": sec_answered,
+            "subjects": subjects_detail,
+        }
+        total_correct += sec_correct
+        total_q += sec_total
+
+    return total_correct, total_q, section_scores, wrong_list
+
+
+def build_hsa_breakdown(hsa_cfg: dict, q_items: List[dict], answers_map: dict, hsa_mode: str, selected_sciences: List[str]) -> List[dict]:
+    """Tạo bảng kết quả chi tiết từng phần, từng môn, đáp án đúng & lời giải LaTeX cho HSA."""
+    q_by_subj: Dict[str, Dict[int, dict]] = {}
+    for qi in q_items:
+        q_by_subj.setdefault(qi["subject"], {})[int(qi["q_number"])] = qi
+
+    if hsa_mode in ("quant", "qual", "science", "english"):
+        sections = [hsa_mode]
+    else:
+        sections = ["quant", "qual", "science" if len(selected_sciences) == 3 else "english"]
+
+    out = []
+    for sec in sections:
+        if sec == "quant":
+            subj_counts = {"TOAN": len(get_hsa_question_map(hsa_cfg, "TOAN"))}
+        elif sec == "qual":
+            subj_counts = {"VAN": len(get_hsa_question_map(hsa_cfg, "VAN"))}
+        elif sec == "english":
+            subj_counts = {"ANH": len(get_hsa_question_map(hsa_cfg, "ANH"))}
+        else:
+            subj_counts = compute_science_counts(selected_sciences, hsa_cfg)
+
+        subj_blocks = []
+        sec_correct = 0
+        sec_total = 0
+        for subj, cnt in subj_counts.items():
+            q_slots = get_hsa_question_map(hsa_cfg, subj, limit_count=cnt)
+            subj_ans = answers_map.get(subj, {}) if isinstance(answers_map.get(subj), dict) else {}
+            questions_out = []
+            s_correct = 0
+            for slot in q_slots:
+                qn = slot["q_number"]
+                qi = q_by_subj.get(subj, {}).get(qn, {})
+                c_ans = str(qi.get("correct_answer") or "").strip()
+                st_ans = str(subj_ans.get(str(qn)) or "").strip()
+                is_corr = False
+                if c_ans and st_ans:
+                    if slot["q_type"] == "mc":
+                        is_corr = st_ans.upper() == c_ans.upper()
+                    else:
+                        is_corr = hsa_sa_equal(c_ans, st_ans)
+                if is_corr:
+                    s_correct += 1
+                questions_out.append({
+                    "q_number": qn,
+                    "q_type": slot["q_type"],
+                    "cluster_label": slot["cluster_label"],
+                    "student_answer": st_ans,
+                    "correct_answer": c_ans,
+                    "is_correct": is_corr,
+                    "explanation": qi.get("explanation") or "",
+                })
+            sec_correct += s_correct
+            sec_total += len(q_slots)
+            subj_blocks.append({
+                "subject": subj,
+                "label": HSA_SUBJECT_LABELS.get(subj, subj),
+                "score": s_correct,
+                "total": len(q_slots),
+                "questions": questions_out,
+            })
+
+        out.append({
+            "section": sec,
+            "label": HSA_PART_META[sec]["label"],
+            "score": sec_correct,
+            "total": sec_total,
+            "subjects": subj_blocks,
+        })
+    return out
+
+
+def regrade_hsa_exam(cursor, exam_id: int, exam_dict: dict) -> int:
+    hsa_cfg = normalize_hsa_config(exam_dict.get("hsa_config") or "{}")
+    cursor.execute("""
+        SELECT subject, q_number, q_type, correct_answer, explanation
+        FROM question_items WHERE owner_type = 'exam' AND owner_id = %s
+    """, (exam_id,))
+    q_items = [dict(r) for r in cursor.fetchall()]
+
+    cursor.execute("SELECT * FROM exam_submissions WHERE exam_id = %s AND COALESCE(exam_mode, 'standard') = 'hsa'", (exam_id,))
+    subs = cursor.fetchall()
+    for sub in subs:
+        try:
+            ans_map = json.loads(sub["answer_text"] or "{}")
+        except Exception:
+            ans_map = {}
+        try:
+            sel_sci = json.loads(sub.get("selected_sciences") or "[]")
+        except Exception:
+            sel_sci = []
+        hsa_mode = sub.get("hsa_mode") or "full"
+        tot_corr, tot_q, sec_scores, wrong_list = score_hsa_answers(hsa_cfg, q_items, ans_map, hsa_mode, sel_sci)
+        answered = sum(v["answered"] for v in sec_scores.values())
+        score_10 = round((tot_corr / tot_q) * 10, 2) if tot_q > 0 else 0.0
+        cursor.execute("""
+            UPDATE exam_submissions
+            SET raw_score = %s, max_score = %s, score = %s,
+                correct_count = %s, total_questions = %s, answered_count = %s,
+                wrong_questions = %s, section_scores = %s
+            WHERE id = %s
+        """, (tot_corr, tot_q, score_10, tot_corr, tot_q, answered,
+              json.dumps(wrong_list, ensure_ascii=False), json.dumps(sec_scores, ensure_ascii=False), sub["id"]))
+    return len(subs)
+
+
+# --- API UPLOAD FILE ĐÁP ÁN & SỬA TỪNG CÂU (DÙNG CHUNG: exam | assignment | lesson) ---
+
+class AnswerFilePayload(BaseModel):
+    content: str
+    filename: Optional[str] = ""
+    regrade: Optional[bool] = False
+    client_latex_errors: Optional[List[dict]] = []
+
+class SingleQuestionUpdate(BaseModel):
+    correct_answer: Optional[str] = ""
+    explanation: Optional[str] = ""
+    q_type: Optional[str] = None
+    regrade: Optional[bool] = False
+
+@app.get("/api/hsa/sample-file")
+def get_hsa_sample_file(user: dict = Depends(get_current_user)):
+    return {"filename": "mau_dap_an_hsa.txt", "content": HSA_SAMPLE_FILE}
+
+@app.get("/api/{owner_type}/{owner_id}/answers/template")
+def get_owner_answer_template(owner_type: str, owner_id: int, teacher: dict = Depends(require_teacher)):
+    with db() as (conn, cursor):
+        owner_row, q_rows, _ = _get_owner_context(cursor, owner_type, owner_id)
+    if owner_type == "exam" and owner_row.get("exam_mode") == "hsa":
+        return {"filename": f"dap_an_hsa_{owner_id}.txt", "content": HSA_SAMPLE_FILE, "is_hsa": True}
+    lines = ["// Mỗi câu: @@CAU, @@DAPAN, @@GIAITHICH", "// (Không cần @@MON với đề thường, BTVN và Bài học)"]
+    for q in q_rows[:5]:
+        sample_ans = (q.get("correct_answer") or ("A" if q["q_type"] == "mc" else "-3/2"))
+        sample_exp = q.get("explanation") or ("Giải thích với công thức $y = x^2$ hoặc hóa học $\\ce{H2O}$.")
+        lines.extend(["", f"@@CAU {q['q_number']}", f"@@DAPAN {sample_ans}", "@@GIAITHICH", sample_exp])
+    return {"filename": f"dap_an_{owner_type}_{owner_id}.txt", "content": "\n".join(lines), "is_hsa": False}
+
+@app.post("/api/{owner_type}/{owner_id}/answers/preview")
+def preview_answer_file(owner_type: str, owner_id: int, body: AnswerFilePayload, teacher: dict = Depends(require_teacher)):
+    with db() as (conn, cursor):
+        owner_row, q_rows, sub_cnt = _get_owner_context(cursor, owner_type, owner_id)
+        result = parse_answer_file_content(owner_type, owner_row, q_rows, body.content)
+        result["existing_submissions_count"] = sub_cnt
+        result["owner_title"] = owner_row.get("title") or ""
+        return result
+
+@app.post("/api/{owner_type}/{owner_id}/answers/commit")
+def commit_answer_file(owner_type: str, owner_id: int, body: AnswerFilePayload, teacher: dict = Depends(require_teacher)):
+    with db() as (conn, cursor):
+        owner_row, q_rows, sub_cnt = _get_owner_context(cursor, owner_type, owner_id)
+        result = parse_answer_file_content(owner_type, owner_row, q_rows, body.content)
+        if body.client_latex_errors:
+            result["errors"].extend(body.client_latex_errors)
+            result["valid"] = False
+        if not result["valid"]:
+            raise HTTPException(status_code=400, detail={
+                "message": "File có lỗi, chưa lưu bất kỳ dữ liệu nào.",
+                "errors": result["errors"],
+            })
+
+        for item in result["items"]:
+            cursor.execute("""
+                UPDATE question_items
+                SET correct_answer = %s, explanation = %s, updated_at = now()
+                WHERE owner_type = %s AND owner_id = %s AND subject = %s AND q_number = %s AND q_type = %s
+            """, (
+                item["new_answer"], item["new_explanation"],
+                owner_type, owner_id, item["subject"], item["q_number"], item["q_type"]
+            ))
+
+        if owner_type in ("assignment", "exam") and owner_row.get("exam_mode") != "hsa":
+            _sync_standard_answer_key_from_items(cursor, owner_type, owner_id)
+
+        regraded_count = 0
+        if body.regrade and sub_cnt > 0:
+            if owner_type == "exam":
+                regraded_count = regrade_item(cursor, "exam", owner_id)
+            elif owner_type == "assignment":
+                regraded_count = regrade_item(cursor, "assignment", owner_id)
+            elif owner_type == "lesson":
+                regraded_count = regrade_lesson_submissions(cursor, owner_id)
+
+        conn.commit()
+    return {
+        "message": f"Đã lưu {len(result['items'])} câu hỏi thành công" + (f" và chấm lại {regraded_count} bài nộp." if regraded_count else "."),
+        "saved_count": len(result["items"]),
+        "regraded_count": regraded_count,
+    }
+
+@app.get("/api/{owner_type}/{owner_id}/questions")
+def get_owner_questions(owner_type: str, owner_id: int, teacher: dict = Depends(require_teacher)):
+    with db() as (conn, cursor):
+        owner_row, q_rows, sub_cnt = _get_owner_context(cursor, owner_type, owner_id)
+    return {
+        "owner_type": owner_type,
+        "owner_id": owner_id,
+        "title": owner_row.get("title") or "",
+        "is_hsa": (owner_type == "exam" and owner_row.get("exam_mode") == "hsa"),
+        "existing_submissions_count": sub_cnt,
+        "questions": q_rows,
+    }
+
+@app.put("/api/{owner_type}/{owner_id}/questions/{subject}/{q_number}")
+def update_single_question(owner_type: str, owner_id: int, subject: str, q_number: int, body: SingleQuestionUpdate, teacher: dict = Depends(require_teacher)):
+    with db() as (conn, cursor):
+        owner_row, q_rows, _ = _get_owner_context(cursor, owner_type, owner_id)
+        is_hsa = (owner_type == "exam" and owner_row.get("exam_mode") == "hsa")
+        subj = subject.upper()
+        candidates = [q for q in q_rows if q["subject"] == subj and int(q["q_number"]) == q_number]
+        if body.q_type:
+            candidates = [q for q in candidates if q["q_type"] == body.q_type]
+        if not candidates:
+            raise HTTPException(status_code=404, detail="Không tìm thấy câu hỏi cần sửa")
+        target = candidates[0]
+
+        ans = (body.correct_answer or "").strip()
+        exp = body.explanation or ""
+        if ans:
+            if target["q_type"] == "mc":
+                ans = ans.upper()
+                if ans not in ("A", "B", "C", "D"):
+                    raise HTTPException(status_code=400, detail="Đáp án trắc nghiệm phải là A, B, C hoặc D")
+            elif target["q_type"] == "sa" and is_hsa:
+                ok_sa, err_msg = validate_hsa_sa_value(ans)
+                if not ok_sa:
+                    raise HTTPException(status_code=400, detail=err_msg)
+
+        if exp:
+            latex_errs = check_latex_delimiters(exp, 1)
+            if latex_errs:
+                raise HTTPException(status_code=400, detail=latex_errs[0]["message"] + " " + latex_errs[0]["hint"])
+            img_errs = check_explanation_image_urls(exp, 1)
+            if img_errs:
+                raise HTTPException(status_code=400, detail=img_errs[0]["message"] + " " + img_errs[0]["hint"])
+
+        cursor.execute("""
+            UPDATE question_items
+            SET correct_answer = %s, explanation = %s, updated_at = now()
+            WHERE id = %s
+        """, (ans, exp, target["id"]))
+
+        if owner_type in ("assignment", "exam") and not is_hsa:
+            _sync_standard_answer_key_from_items(cursor, owner_type, owner_id)
+
+        regraded_count = 0
+        if body.regrade:
+            if owner_type in ("exam", "assignment"):
+                regraded_count = regrade_item(cursor, owner_type, owner_id)
+            else:
+                regraded_count = regrade_lesson_submissions(cursor, owner_id)
+
+        conn.commit()
+    return {"message": "Đã lưu câu hỏi", "regraded_count": regraded_count}
+
+
+# --- API BÀI HỌC: CÂU HỎI LUYỆN TẬP & CHẾ ĐỘ HIỆN GIẢI THÍCH ---
+
+def regrade_lesson_submissions(cursor, lesson_id: int) -> int:
+    cursor.execute("SELECT q_number, q_type, correct_answer FROM question_items WHERE owner_type = 'lesson' AND owner_id = %s", (lesson_id,))
+    qs = cursor.fetchall()
+    cursor.execute("SELECT id, answers_json FROM lesson_submissions WHERE lesson_id = %s", (lesson_id,))
+    subs = cursor.fetchall()
+    for sub in subs:
+        try:
+            ans_map = json.loads(sub["answers_json"] or "{}")
+        except Exception:
+            ans_map = {}
+        correct = 0
+        total = len(qs)
+        for q in qs:
+            qn = str(q["q_number"])
+            c_ans = str(q["correct_answer"] or "").strip()
+            s_ans = str(ans_map.get(qn) or "").strip()
+            if c_ans and s_ans:
+                if q["q_type"] == "mc" and s_ans.upper() == c_ans.upper():
+                    correct += 1
+                elif q["q_type"] == "sa" and sa_equal(c_ans, s_ans):
+                    correct += 1
+        sc = round((correct / total) * 10, 2) if total > 0 else 0.0
+        cursor.execute("UPDATE lesson_submissions SET correct_count = %s, total_questions = %s, score = %s WHERE id = %s",
+                       (correct, total, sc, sub["id"]))
+    return len(subs)
+
+@app.get("/api/lessons/{lesson_id}/quiz")
+def get_lesson_quiz(lesson_id: int, user: dict = Depends(get_current_user)):
+    with db() as (conn, cursor):
+        lesson, q_rows, _ = _get_owner_context(cursor, "lesson", lesson_id)
+        cursor.execute("SELECT * FROM lesson_submissions WHERE lesson_id = %s AND user_id = %s", (lesson_id, user["id"]))
+        sub = cursor.fetchone()
+    rev_pol = lesson.get("reveal_policy") or "after_submit"
+    is_teacher = (user["role"] == "teacher")
+    has_sub = sub is not None
+    can_reveal_all = is_teacher or has_sub
+
+    questions_out = []
+    for q in q_rows:
+        item = {
+            "q_number": int(q["q_number"]),
+            "q_type": q["q_type"],
+            "has_explanation": bool((q.get("explanation") or "").strip()),
+        }
+        if can_reveal_all:
+            item["correct_answer"] = q.get("correct_answer") or ""
+            item["explanation"] = q.get("explanation") or ""
+        questions_out.append(item)
+
+    sub_out = None
+    if sub:
+        sub_out = dict(sub)
+        sub_out["score"] = float(sub_out["score"] or 0)
+        try:
+            sub_out["answers"] = json.loads(sub_out.get("answers_json") or "{}")
+        except Exception:
+            sub_out["answers"] = {}
+        if sub_out.get("submitted_at"):
+            sub_out["submitted_at"] = sub_out["submitted_at"].isoformat()
+
+    return {
+        "lesson_id": lesson_id,
+        "title": lesson.get("title") or "",
+        "reveal_policy": rev_pol,
+        "can_reveal_all": can_reveal_all,
+        "questions": questions_out,
+        "submission": sub_out,
+    }
+
+class LessonCheckBody(BaseModel):
+    q_number: int
+    answer: str
+
+@app.post("/api/lessons/{lesson_id}/quiz/check_question")
+def check_lesson_question(lesson_id: int, body: LessonCheckBody, user: dict = Depends(get_current_user)):
+    with db() as (conn, cursor):
+        cursor.execute("SELECT reveal_policy FROM lessons WHERE id = %s", (lesson_id,))
+        lesson = cursor.fetchone()
+        if not lesson:
+            raise HTTPException(status_code=404, detail="Không tìm thấy bài học")
+        if user["role"] != "teacher" and (lesson["reveal_policy"] or "after_submit") != "per_question":
+            raise HTTPException(status_code=403, detail="Bài học này chỉ hiện đáp án sau khi nộp cả bài.")
+        cursor.execute("""
+            SELECT q_number, q_type, correct_answer, explanation FROM question_items
+            WHERE owner_type = 'lesson' AND owner_id = %s AND q_number = %s
+        """, (lesson_id, body.q_number))
+        q = cursor.fetchone()
+    if not q:
+        raise HTTPException(status_code=404, detail="Không tìm thấy câu hỏi")
+    c_ans = str(q["correct_answer"] or "").strip()
+    s_ans = str(body.answer or "").strip()
+    if not s_ans:
+        raise HTTPException(status_code=400, detail="Vui lòng chọn hoặc nhập đáp án trước khi kiểm tra")
+    is_corr = False
+    if c_ans:
+        if q["q_type"] == "mc":
+            is_corr = s_ans.upper() == c_ans.upper()
+        else:
+            is_corr = sa_equal(c_ans, s_ans)
+    return {
+        "q_number": int(q["q_number"]),
+        "is_correct": is_corr,
+        "correct_answer": c_ans,
+        "explanation": q["explanation"] or "",
+    }
+
+class LessonQuizSubmit(BaseModel):
+    answers: Dict[str, str]
+
+@app.post("/api/lessons/{lesson_id}/quiz/submit")
+def submit_lesson_quiz(lesson_id: int, body: LessonQuizSubmit, user: dict = Depends(get_current_user)):
+    with db() as (conn, cursor):
+        lesson, q_rows, _ = _get_owner_context(cursor, "lesson", lesson_id)
+        correct = 0
+        total = len(q_rows)
+        details = []
+        for q in q_rows:
+            qn = str(q["q_number"])
+            c_ans = str(q.get("correct_answer") or "").strip()
+            s_ans = str((body.answers or {}).get(qn) or "").strip()
+            is_corr = False
+            if c_ans and s_ans:
+                if q["q_type"] == "mc":
+                    is_corr = s_ans.upper() == c_ans.upper()
+                else:
+                    is_corr = sa_equal(c_ans, s_ans)
+            if is_corr:
+                correct += 1
+            details.append({
+                "q_number": int(q["q_number"]),
+                "q_type": q["q_type"],
+                "student_answer": s_ans,
+                "correct_answer": c_ans,
+                "is_correct": is_corr,
+                "explanation": q.get("explanation") or "",
+            })
+        score_10 = round((correct / total) * 10, 2) if total > 0 else 0.0
+        ans_json = json.dumps(body.answers or {}, ensure_ascii=False)
+        cursor.execute("""
+            INSERT INTO lesson_submissions (lesson_id, user_id, student_name, answers_json, correct_count, total_questions, score, submitted_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, now())
+            ON CONFLICT (lesson_id, user_id)
+            DO UPDATE SET student_name = EXCLUDED.student_name, answers_json = EXCLUDED.answers_json,
+                          correct_count = EXCLUDED.correct_count, total_questions = EXCLUDED.total_questions,
+                          score = EXCLUDED.score, submitted_at = now()
+        """, (lesson_id, user["id"], user["full_name"], ans_json, correct, total, score_10))
+        conn.commit()
+    return {
+        "message": "Đã nộp bài luyện tập",
+        "correct_count": correct,
+        "total_questions": total,
+        "score": score_10,
+        "questions": details,
+    }
+
+
+# --- API PHÒNG THI HSA (BẮT ĐẦU, KHÓA 3 MÔN, ĐỒNG HỒ THEO PHẦN, TỰ LƯU, NỘP PHẦN) ---
+
+class HsaStartBody(BaseModel):
+    hsa_mode: str = "full"  # full | quant | qual | science | english
+    third_part: Optional[str] = "science"  # science | english (khi hsa_mode == 'full')
+    selected_sciences: Optional[List[str]] = []
+
+class HsaSaveBody(BaseModel):
+    answers: Dict[str, Any] = {}
+    flags: Dict[str, bool] = {}
+
+class HsaSectionSubmitBody(BaseModel):
+    section: str
+    answers: Dict[str, Any] = {}
+    flags: Dict[str, bool] = {}
+    is_auto: Optional[bool] = False
+
+def _serialize_hsa_session(sess_row: dict, hsa_cfg: dict, main_pdf: str) -> dict:
+    sel_sci = json.loads(sess_row.get("selected_sciences") or "[]")
+    sec_order = json.loads(sess_row.get("sections_order") or "[]")
+    sec_started = json.loads(sess_row.get("section_started_at") or "{}")
+    sec_submitted = json.loads(sess_row.get("section_submitted") or "{}")
+    answers = json.loads(sess_row.get("answers_json") or "{}")
+    flags = json.loads(sess_row.get("flags_json") or "{}")
+    cur_idx = int(sess_row.get("current_section_idx") or 0)
+
+    # Xây dựng cấu trúc câu hỏi cho TỪNG phần (KHÔNG bao gồm đáp án hay giải thích!)
+    sections_meta = []
+    for sec in sec_order:
+        if sec == "quant":
+            subj_counts = {"TOAN": len(get_hsa_question_map(hsa_cfg, "TOAN"))}
+        elif sec == "qual":
+            subj_counts = {"VAN": len(get_hsa_question_map(hsa_cfg, "VAN"))}
+        elif sec == "english":
+            subj_counts = {"ANH": len(get_hsa_question_map(hsa_cfg, "ANH"))}
+        else:
+            subj_counts = compute_science_counts(sel_sci, hsa_cfg)
+
+        subjects_out = []
+        for subj, cnt in subj_counts.items():
+            q_slots = get_hsa_question_map(hsa_cfg, subj, limit_count=cnt)
+            subjects_out.append({
+                "subject": subj,
+                "label": HSA_SUBJECT_LABELS.get(subj, subj),
+                "total": len(q_slots),
+                "questions": q_slots,
+            })
+
+        dur_min = int((hsa_cfg.get("durations") or {}).get(sec, HSA_PART_META[sec]["duration_minutes"]))
+        started_ms = sec_started.get(sec)
+        pdf_url = ((hsa_cfg.get("pdf_urls") or {}).get(sec) or "").strip() or (main_pdf or "")
+        sections_meta.append({
+            "section": sec,
+            "label": HSA_PART_META[sec]["label"],
+            "full_label": HSA_PART_META[sec]["full_label"],
+            "duration_minutes": dur_min,
+            "started_at_ms": int(started_ms) if started_ms else None,
+            "submitted": bool(sec_submitted.get(sec)),
+            "pdf_url": pdf_url,
+            "subjects": subjects_out,
+        })
+
+    return {
+        "session_id": sess_row["id"],
+        "exam_id": sess_row["exam_id"],
+        "hsa_mode": sess_row["hsa_mode"],
+        "selected_sciences": sel_sci,
+        "sections_order": sec_order,
+        "current_section_idx": cur_idx,
+        "sections": sections_meta,
+        "answers": answers,
+        "flags": flags,
+        "status": sess_row["status"],
+        "server_time_ms": int(time.time() * 1000),
+    }
+
+@app.get("/api/exams/{exam_id}/hsa/session")
+def get_hsa_session(exam_id: int, user: dict = Depends(get_current_user)):
+    with db() as (conn, cursor):
+        cursor.execute("SELECT * FROM exams WHERE id = %s", (exam_id,))
+        ex = cursor.fetchone()
+        if not ex:
+            raise HTTPException(status_code=404, detail="Đề thi không tồn tại")
+        cursor.execute("SELECT * FROM exam_sessions WHERE user_id = %s AND exam_id = %s AND status = 'in_progress'",
+                       (user["id"], exam_id))
+        sess = cursor.fetchone()
+    if not sess:
+        return {"session": None, "server_time_ms": int(time.time() * 1000)}
+    hsa_cfg = normalize_hsa_config(ex.get("hsa_config") or "{}")
+    return {"session": _serialize_hsa_session(dict(sess), hsa_cfg, ex.get("pdf_url") or ""), "server_time_ms": int(time.time() * 1000)}
+
+@app.post("/api/exams/{exam_id}/hsa/start")
+def start_hsa_session(exam_id: int, body: HsaStartBody, user: dict = Depends(get_current_user)):
+    with db() as (conn, cursor):
+        cursor.execute("SELECT * FROM exams WHERE id = %s", (exam_id,))
+        ex = cursor.fetchone()
+        if not ex:
+            raise HTTPException(status_code=404, detail="Đề thi không tồn tại")
+        if ex.get("exam_mode") != "hsa":
+            raise HTTPException(status_code=400, detail="Đề thi này không phải đề HSA")
+
+        open_dt = parse_vn_local(ex.get("open_time"))
+        if user["role"] != "teacher" and open_dt and now_vn() < open_dt:
+            raise HTTPException(status_code=403, detail="Đề chưa mở")
+
+        # Nếu đã có phiên đang làm dở -> trả về phiên cũ, KHÔNG cho đổi môn hay reset đồng hồ!
+        cursor.execute("SELECT * FROM exam_sessions WHERE user_id = %s AND exam_id = %s AND status = 'in_progress'",
+                       (user["id"], exam_id))
+        existing = cursor.fetchone()
+        hsa_cfg = normalize_hsa_config(ex.get("hsa_config") or "{}")
+        if existing:
+            return {"session": _serialize_hsa_session(dict(existing), hsa_cfg, ex.get("pdf_url") or ""), "resumed": True}
+
+        mode = body.hsa_mode if body.hsa_mode in ("full", "quant", "qual", "science", "english") else "full"
+        third = body.third_part if body.third_part in ("science", "english") else "science"
+        if mode == "full":
+            sections_order = ["quant", "qual", third]
+        else:
+            sections_order = [mode]
+
+        sel_sci: List[str] = []
+        if "science" in sections_order:
+            raw_sci = [str(s).upper().strip() for s in (body.selected_sciences or [])]
+            # Khử trùng giữ thứ tự
+            for s in raw_sci:
+                if s in HSA_SCIENCE_SUBJECTS and s not in sel_sci:
+                    sel_sci.append(s)
+            if len(sel_sci) != 3:
+                raise HTTPException(status_code=400, detail="Vui lòng chọn đúng 3 trong 5 môn Khoa học (Vật lí, Hóa học, Sinh học, Lịch sử, Địa lí).")
+
+        now_ms = int(time.time() * 1000)
+        started_map = {sections_order[0]: now_ms}
+        cursor.execute("""
+            INSERT INTO exam_sessions (user_id, exam_id, hsa_mode, selected_sciences, sections_order,
+                                       current_section_idx, section_started_at, section_submitted,
+                                       answers_json, flags_json, status, updated_at)
+            VALUES (%s, %s, %s, %s, %s, 0, %s, '{}', '{}', '{}', 'in_progress', now())
+            ON CONFLICT (user_id, exam_id)
+            DO UPDATE SET hsa_mode = EXCLUDED.hsa_mode,
+                          selected_sciences = EXCLUDED.selected_sciences,
+                          sections_order = EXCLUDED.sections_order,
+                          current_section_idx = 0,
+                          section_started_at = EXCLUDED.section_started_at,
+                          section_submitted = '{}',
+                          answers_json = '{}',
+                          flags_json = '{}',
+                          status = 'in_progress',
+                          updated_at = now()
+            RETURNING *
+        """, (
+            user["id"], exam_id, mode,
+            json.dumps(sel_sci), json.dumps(sections_order), json.dumps(started_map)
+        ))
+        sess = cursor.fetchone()
+        conn.commit()
+    return {"session": _serialize_hsa_session(dict(sess), hsa_cfg, ex.get("pdf_url") or ""), "resumed": False}
+
+@app.put("/api/exams/{exam_id}/hsa/session")
+def autosave_hsa_session(exam_id: int, body: HsaSaveBody, user: dict = Depends(get_current_user)):
+    with db() as (conn, cursor):
+        cursor.execute("SELECT id FROM exam_sessions WHERE user_id = %s AND exam_id = %s AND status = 'in_progress'",
+                       (user["id"], exam_id))
+        sess = cursor.fetchone()
+        if not sess:
+            raise HTTPException(status_code=404, detail="Không có phiên thi đang diễn ra")
+        cursor.execute("""
+            UPDATE exam_sessions
+            SET answers_json = %s, flags_json = %s, updated_at = now()
+            WHERE id = %s
+        """, (json.dumps(body.answers or {}, ensure_ascii=False), json.dumps(body.flags or {}), sess["id"]))
+        conn.commit()
+    return {"ok": True, "server_time_ms": int(time.time() * 1000)}
+
+@app.post("/api/exams/{exam_id}/hsa/section_submit")
+def submit_hsa_section(exam_id: int, body: HsaSectionSubmitBody, user: dict = Depends(get_current_user)):
+    with db() as (conn, cursor):
+        cursor.execute("SELECT * FROM exams WHERE id = %s", (exam_id,))
+        ex = cursor.fetchone()
+        if not ex:
+            raise HTTPException(status_code=404, detail="Đề thi không tồn tại")
+        cursor.execute("SELECT * FROM exam_sessions WHERE user_id = %s AND exam_id = %s AND status = 'in_progress'",
+                       (user["id"], exam_id))
+        sess = cursor.fetchone()
+        if not sess:
+            raise HTTPException(status_code=404, detail="Không có phiên thi đang diễn ra")
+
+        hsa_cfg = normalize_hsa_config(ex.get("hsa_config") or "{}")
+        sec_order = json.loads(sess["sections_order"] or "[]")
+        sel_sci = json.loads(sess["selected_sciences"] or "[]")
+        sec_started = json.loads(sess["section_started_at"] or "{}")
+        sec_submitted = json.loads(sess["section_submitted"] or "{}")
+        merged_answers = json.loads(sess["answers_json"] or "{}")
+        # Cập nhật đáp án mới gửi lên (bảo toàn đáp án các phần trước)
+        for subj, qmap in (body.answers or {}).items():
+            if isinstance(qmap, dict):
+                merged_answers.setdefault(subj, {}).update(qmap)
+        merged_flags = json.loads(sess["flags_json"] or "{}")
+        merged_flags.update(body.flags or {})
+
+        sec_submitted[body.section] = True
+        cur_idx = int(sess["current_section_idx"] or 0)
+        now_ms = int(time.time() * 1000)
+
+        # Kiểm tra còn phần tiếp theo không
+        next_idx = cur_idx + 1
+        if next_idx < len(sec_order):
+            next_sec = sec_order[next_idx]
+            if next_sec not in sec_started:
+                sec_started[next_sec] = now_ms
+            cursor.execute("""
+                UPDATE exam_sessions
+                SET current_section_idx = %s, section_started_at = %s, section_submitted = %s,
+                    answers_json = %s, flags_json = %s, updated_at = now()
+                WHERE id = %s
+                RETURNING *
+            """, (next_idx, json.dumps(sec_started), json.dumps(sec_submitted),
+                  json.dumps(merged_answers, ensure_ascii=False), json.dumps(merged_flags), sess["id"]))
+            updated = cursor.fetchone()
+            conn.commit()
+            return {
+                "completed": False,
+                "session": _serialize_hsa_session(dict(updated), hsa_cfg, ex.get("pdf_url") or ""),
+            }
+
+        # Đã nộp phần cuối -> chấm toàn bài và lưu vào exam_submissions
+        cursor.execute("""
+            SELECT subject, q_number, q_type, cluster_label, correct_answer, explanation
+            FROM question_items WHERE owner_type = 'exam' AND owner_id = %s
+        """, (exam_id,))
+        q_items = [dict(r) for r in cursor.fetchall()]
+
+        hsa_mode = sess["hsa_mode"]
+        tot_corr, tot_q, sec_scores, wrong_list = score_hsa_answers(hsa_cfg, q_items, merged_answers, hsa_mode, sel_sci)
+        answered = sum(v["answered"] for v in sec_scores.values())
+        score_10 = round((tot_corr / tot_q) * 10, 2) if tot_q > 0 else 0.0
+        first_started = sec_started.get(sec_order[0]) if sec_order else now_ms
+        time_taken = max(0, int((now_ms - int(first_started or now_ms)) / 1000))
+        st_id = user.get("student_id")
+        st_code = _get_student_code(cursor, st_id)
+        late = is_late_submission(ex.get("due_date"))
+
+        cursor.execute("SELECT id, COALESCE(attempts, 1) AS attempts FROM exam_submissions WHERE exam_id = %s AND user_id = %s",
+                       (exam_id, user["id"]))
+        existing_sub = cursor.fetchone()
+        ans_json = json.dumps(merged_answers, ensure_ascii=False)
+        wrong_json = json.dumps(wrong_list, ensure_ascii=False)
+        sec_scores_json = json.dumps(sec_scores, ensure_ascii=False)
+        sel_sci_json = json.dumps(sel_sci, ensure_ascii=False)
+
+        if existing_sub:
+            attempts = int(existing_sub["attempts"] or 1) + 1
+            sub_id = existing_sub["id"]
+            cursor.execute("""
+                UPDATE exam_submissions
+                SET student_id=%s, student_code=%s, student_name=%s, answer_text=%s,
+                    raw_score=%s, max_score=%s, score=%s,
+                    correct_count=%s, total_questions=%s, answered_count=%s, wrong_questions=%s,
+                    is_late=%s, attempts=%s, time_taken=%s,
+                    exam_mode='hsa', hsa_mode=%s, selected_sciences=%s, section_scores=%s,
+                    created_at=now()
+                WHERE id=%s
+            """, (st_id, st_code, user["full_name"], ans_json,
+                  tot_corr, tot_q, score_10,
+                  tot_corr, tot_q, answered, wrong_json,
+                  late, attempts, time_taken,
+                  hsa_mode, sel_sci_json, sec_scores_json, sub_id))
+        else:
+            cursor.execute("""
+                INSERT INTO exam_submissions (exam_id, user_id, student_id, student_code, student_name, answer_text,
+                                              raw_score, max_score, score, correct_count, total_questions, answered_count,
+                                              wrong_questions, is_late, attempts, time_taken,
+                                              exam_mode, hsa_mode, selected_sciences, section_scores, created_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 1, %s, 'hsa', %s, %s, %s, now())
+                RETURNING id
+            """, (exam_id, user["id"], st_id, st_code, user["full_name"], ans_json,
+                  tot_corr, tot_q, score_10,
+                  tot_corr, tot_q, answered, wrong_json,
+                  late, time_taken,
+                  hsa_mode, sel_sci_json, sec_scores_json))
+            sub_id = cursor.fetchone()["id"]
+
+        cursor.execute("""
+            UPDATE exam_sessions
+            SET status = 'submitted', section_submitted = %s, answers_json = %s, flags_json = %s, updated_at = now()
+            WHERE id = %s
+        """, (json.dumps(sec_submitted), ans_json, json.dumps(merged_flags), sess["id"]))
+        conn.commit()
+
+    return {
+        "completed": True,
+        "submission_id": sub_id,
+        "raw_score": tot_corr,
+        "max_score": tot_q,
+        "score": score_10,
+        "correct_count": tot_corr,
+        "total_questions": tot_q,
+        "answered_count": answered,
+        "wrong_questions": wrong_list,
+        "section_scores": sec_scores,
+        "selected_sciences": sel_sci,
+        "time_taken": time_taken,
+        "is_late": late,
+    }
+
+@app.post("/api/exams/{exam_id}/hsa/reset")
+def reset_hsa_session(exam_id: int, user: dict = Depends(get_current_user)):
+    with db() as (conn, cursor):
+        cursor.execute("DELETE FROM exam_sessions WHERE user_id = %s AND exam_id = %s AND status = 'in_progress'",
+                       (user["id"], exam_id))
+        conn.commit()
+    return {"ok": True}
+

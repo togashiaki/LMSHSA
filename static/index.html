@@ -13,10 +13,180 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <!-- KaTeX + mhchem (hóa học \ce{...}) -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/mhchem.min.js" crossorigin="anonymous"></script>
+    <style>
+        .katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 0; margin: 0.45em 0 !important; -webkit-overflow-scrolling: touch; }
+        .exp-rich-body { line-height: 1.65; word-break: break-word; overflow-wrap: anywhere; }
+        .exp-rich-body img { max-width: 100%; max-height: 300px; border-radius: 10px; border: 1px solid #E6E4DE; margin: 8px 0; cursor: zoom-in; display: block; background: #fff; }
+        .exp-rich-body .katex-error-pill { display: inline-block; background: #FBEDEC; color: #8C2D26; border: 1px solid #E7BCB8; border-radius: 6px; padding: 1px 6px; font-size: 12px; font-family: 'JetBrains Mono', monospace; }
+        .hsa-notice-bang { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 9999px; background: #C08220; color: #fff; font-weight: 700; font-size: 12px; flex-shrink: 0; }
+        .hsa-dropzone { border: 2px dashed #D6D3CB; border-radius: 14px; background: #FBFAF8; transition: all 0.15s ease; }
+        .hsa-dropzone.dragover { border-color: #9A5B32; background: #F7EFE9; }
+    </style>
     <script>
-        // Nạp MathJax động chỉ khi nội dung có công thức LaTeX ($ hoặc \()
+        // Render lời giải văn bản thuần + KaTeX ($...$, $$...$$, \ce{...}) + ký hiệu \$ + ảnh ![alt](https://...)
+        window._escapeHtml = function(s) {
+            return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        };
+        window._tokenizeMathAndText = function(rawText, startLine) {
+            const text = String(rawText ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+            const tokens = [];
+            let buf = '';
+            let i = 0;
+            let line = startLine || 1;
+            const n = text.length;
+            const flushText = () => { if (buf) { tokens.push({ type: 'text', value: buf, line }); buf = ''; } };
+            while (i < n) {
+                const ch = text[i];
+                if (ch === '\\' && i + 1 < n && text[i + 1] === '$') {
+                    buf += '$';
+                    i += 2;
+                    continue;
+                }
+                if (ch === '\\' && i + 1 < n && text[i + 1] === '\\') {
+                    buf += '\\\\';
+                    i += 2;
+                    continue;
+                }
+                if (ch === '$') {
+                    const isDouble = (i + 1 < n && text[i + 1] === '$');
+                    if (isDouble) {
+                        flushText();
+                        const openLine = line;
+                        let j = i + 2;
+                        let found = false;
+                        while (j < n) {
+                            if (text[j] === '\\' && j + 1 < n) { j += 2; continue; }
+                            if (text[j] === '$' && j + 1 < n && text[j + 1] === '$') { found = true; break; }
+                            if (text[j] === '\n') line++;
+                            j++;
+                        }
+                        if (!found) {
+                            tokens.push({ type: 'error', value: '$$', line: openLine, message: "Thiếu dấu đóng '$$' cho công thức riêng dòng." });
+                            break;
+                        }
+                        tokens.push({ type: 'math', display: true, value: text.slice(i + 2, j), line: openLine });
+                        i = j + 2;
+                        continue;
+                    } else {
+                        flushText();
+                        const openLine = line;
+                        let j = i + 1;
+                        let found = false;
+                        while (j < n) {
+                            if (text[j] === '\\' && j + 1 < n) { j += 2; continue; }
+                            if (text[j] === '$') { found = true; break; }
+                            if (text[j] === '\n') line++;
+                            j++;
+                        }
+                        if (!found) {
+                            tokens.push({ type: 'error', value: '$', line: openLine, message: "Thiếu dấu đóng '$' cho công thức trong dòng." });
+                            break;
+                        }
+                        tokens.push({ type: 'math', display: false, value: text.slice(i + 1, j), line: openLine });
+                        i = j + 1;
+                        continue;
+                    }
+                }
+                if (ch === '\n') line++;
+                buf += ch;
+                i++;
+            }
+            flushText();
+            return tokens;
+        };
+        window._renderTextWithImages = function(txt) {
+            // Chuyển ![alt](https://...) thành thẻ img an toàn, phần còn lại escape HTML
+            let out = '';
+            const re = /!\[([^\]]*)\]\(([^)\s]+)\)/g;
+            let last = 0;
+            let m;
+            while ((m = re.exec(txt)) !== null) {
+                out += window._escapeHtml(txt.slice(last, m.index)).replace(/\n/g, '<br>');
+                const alt = window._escapeHtml(m[1] || 'Hình minh họa');
+                const url = String(m[2] || '').trim();
+                if (/^https?:\/\//i.test(url)) {
+                    const safeUrl = window._escapeHtml(url);
+                    out += `<img src="${safeUrl}" data-lightbox-url="${safeUrl}" alt="${alt}" loading="lazy" onclick="window.dispatchEvent(new CustomEvent('open-img-lightbox',{detail:this.dataset.lightboxUrl}))">`;
+                } else {
+                    out += window._escapeHtml(m[0]);
+                }
+                last = m.index + m[0].length;
+            }
+            out += window._escapeHtml(txt.slice(last)).replace(/\n/g, '<br>');
+            return out;
+        };
+        window.renderExplanationHtml = function(rawText) {
+            const s = String(rawText ?? '');
+            if (!s.trim()) return '<span class="text-[#6F6C63] italic text-xs">Chưa có giải thích</span>';
+            const tokens = window._tokenizeMathAndText(s, 1);
+            let html = '';
+            for (const tk of tokens) {
+                if (tk.type === 'text') {
+                    html += window._renderTextWithImages(tk.value);
+                } else if (tk.type === 'error') {
+                    html += `<span class="katex-error-pill">${window._escapeHtml(tk.message)}</span>`;
+                } else if (tk.type === 'math') {
+                    if (window.katex && typeof window.katex.renderToString === 'function') {
+                        try {
+                            html += window.katex.renderToString(tk.value, {
+                                displayMode: !!tk.display,
+                                throwOnError: true,
+                                trust: false,
+                                strict: 'ignore'
+                            });
+                        } catch (err) {
+                            html += `<span class="katex-error-pill" title="${window._escapeHtml(err.message)}">Lỗi LaTeX: ${window._escapeHtml(tk.value)}</span>`;
+                        }
+                    } else {
+                        html += window._escapeHtml(tk.display ? `$$${tk.value}$$` : `$${tk.value}$`);
+                    }
+                }
+            }
+            return html;
+        };
+        window.validateLatexClient = function(rawText, startLine, subject, qNumber) {
+            const errors = [];
+            if (!rawText || !String(rawText).trim()) return errors;
+            const tokens = window._tokenizeMathAndText(rawText, startLine || 1);
+            for (const tk of tokens) {
+                if (tk.type === 'error') {
+                    errors.push({
+                        line: tk.line,
+                        subject: subject || '—',
+                        q_number: qNumber ?? null,
+                        message: tk.message,
+                        hint: "Đóng đủ cặp $...$ hoặc $$...$$; viết '\\$' cho ký hiệu đô la thường."
+                    });
+                } else if (tk.type === 'math' && window.katex && typeof window.katex.renderToString === 'function') {
+                    try {
+                        window.katex.renderToString(tk.value, {
+                            displayMode: !!tk.display,
+                            throwOnError: true,
+                            trust: false,
+                            strict: 'ignore'
+                        });
+                    } catch (err) {
+                        const shortErr = String(err.message || 'Cú pháp LaTeX không hợp lệ').replace(/^KaTeX parse error:\s*/i, '');
+                        errors.push({
+                            line: tk.line,
+                            subject: subject || '—',
+                            q_number: qNumber ?? null,
+                            message: `Công thức không render được: ${shortErr}`,
+                            hint: `Kiểm tra lại công thức: ${tk.value.trim().slice(0, 60)}`
+                        });
+                    }
+                }
+            }
+            return errors;
+        };
+        // Tương thích cũ: nạp MathJax chỉ làm fallback nếu KaTeX không tải được
         window._mathJaxPromise = null;
         window.ensureMathJax = function() {
+            if (window.katex && typeof window.katex.renderToString === 'function') return Promise.resolve();
             if (window.MathJax && typeof window.MathJax.typesetPromise === 'function') return Promise.resolve();
             if (window._mathJaxPromise) return window._mathJaxPromise;
             window.MathJax = {
@@ -982,6 +1152,17 @@
                                               x-show="getActiveLessonDocs().length > 0"
                                               x-text="getActiveLessonDocs().length"></span>
                                     </button>
+
+                                    <!-- TAB 4: CÂU HỎI LUYỆN TẬP -->
+                                    <button @click="setLessonSubTab('quiz')"
+                                            :class="lessonSubTab === 'quiz' ? 'border-primary-400 text-primary-700 font-bold bg-primary-50/70' : 'border-transparent text-slate-500 hover:text-slate-800 font-medium'"
+                                            class="flex items-center gap-1.5 sm:gap-2 py-2.5 sm:py-3 px-3 sm:px-4 border-b-2 text-xs sm:text-sm transition-all rounded-t-lg flex-shrink-0">
+                                        <svg class="w-4 h-4 text-[#9A5B32]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+                                        <span>Câu hỏi luyện tập</span>
+                                        <span class="px-1.5 h-5 rounded-full bg-[#F7EFE9] text-[#9A5B32] text-[11px] font-bold inline-flex items-center justify-center font-mono"
+                                              x-show="activeLesson && ((activeLesson.mc_count || 0) + (activeLesson.sa_count || 0)) > 0"
+                                              x-text="(activeLesson?.mc_count || 0) + (activeLesson?.sa_count || 0)"></span>
+                                    </button>
                                 </div>
 
                                 <!-- NỘI DUNG TAB 1: VIDEO BÀI HỌC -->
@@ -1126,6 +1307,98 @@
                                             <div x-show="role==='teacher'" class="pt-2">
                                                 <button @click="openEditLessonModal(activeLesson)" class="btn-primary text-xs py-2 px-4">
                                                     + Thêm link Google Drive / PDF
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </template>
+                                </div>
+
+                                <!-- NỘI DUNG TAB 4: CÂU HỎI LUYỆN TẬP -->
+                                <div x-show="lessonSubTab === 'quiz'" class="space-y-4">
+                                    <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-[#FBFAF8] border border-[#E6E4DE]">
+                                        <div class="text-xs text-[#57554F] space-y-0.5">
+                                            <div class="font-semibold text-[#1C1B18]">
+                                                Chế độ hiện đáp án:
+                                                <span class="badge badge-amber text-[11px] ml-1"
+                                                      x-text="activeLesson?.reveal_policy === 'per_question' ? 'Ngay sau khi trả lời từng câu' : 'Sau khi nộp cả bài'"></span>
+                                            </div>
+                                            <div x-show="lessonQuizData?.submission" class="text-[11px] text-[#1F5C38] font-medium">
+                                                Kết quả gần nhất: <b x-text="lessonQuizData?.submission?.correct_count + '/' + lessonQuizData?.submission?.total_questions"></b> câu (<b x-text="lessonQuizData?.submission?.score + 'đ'"></b>)
+                                            </div>
+                                        </div>
+                                        <div x-show="role==='teacher'" class="flex flex-wrap items-center gap-1.5">
+                                            <button type="button" @click="openUploadAnswersModal('lesson', activeLesson.id, activeLesson.title, false)" class="btn-secondary text-xs py-1.5 px-2.5">Nạp đáp án (.txt/.tex)</button>
+                                            <button type="button" @click="openQuestionEditorModal('lesson', activeLesson.id, activeLesson.title)" class="btn-secondary text-xs py-1.5 px-2.5">Sửa từng câu</button>
+                                        </div>
+                                    </div>
+
+                                    <template x-if="lessonQuizLoading">
+                                        <div class="py-10 flex justify-center"><div class="spinner"></div></div>
+                                    </template>
+
+                                    <template x-if="!lessonQuizLoading && (!lessonQuizData || !lessonQuizData.questions || lessonQuizData.questions.length === 0)">
+                                        <div class="p-8 text-center rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/50 space-y-2">
+                                            <h3 class="font-display font-semibold text-base text-slate-800">Bài học này chưa có câu hỏi luyện tập</h3>
+                                            <p class="text-xs text-slate-500">Giáo viên có thể mở nút Sửa bài để thêm số câu Trắc nghiệm / Điền đáp án.</p>
+                                            <button x-show="role==='teacher'" type="button" @click="openEditLessonModal(activeLesson)" class="btn-primary text-xs py-2 px-4 mt-2">Cấu hình câu hỏi</button>
+                                        </div>
+                                    </template>
+
+                                    <template x-if="!lessonQuizLoading && lessonQuizData && lessonQuizData.questions && lessonQuizData.questions.length > 0">
+                                        <div class="space-y-3">
+                                            <template x-for="q in lessonQuizData.questions" :key="'lq_' + q.q_number">
+                                                <div class="p-3.5 rounded-xl border space-y-2.5"
+                                                     :class="lessonQuizChecked[q.q_number] ? (lessonQuizChecked[q.q_number].is_correct ? 'bg-[#EDF5F0] border-[#B8D7C4]' : 'bg-[#FBEDEC] border-[#E7BCB8]') : 'bg-white border-[#E6E4DE]'">
+                                                    <div class="flex items-center justify-between gap-2">
+                                                        <div class="flex items-center gap-2">
+                                                            <span class="font-bold text-sm text-[#1C1B18]" x-text="'Câu ' + q.q_number"></span>
+                                                            <span class="badge badge-gray text-[11px]" x-text="q.q_type === 'mc' ? 'Trắc nghiệm' : 'Điền đáp án'"></span>
+                                                        </div>
+                                                        <div class="flex items-center gap-2">
+                                                            <template x-if="lessonQuizChecked[q.q_number]">
+                                                                <span class="text-xs font-bold"
+                                                                      :class="lessonQuizChecked[q.q_number].is_correct ? 'text-[#1F5C38]' : 'text-[#8C2D26]'"
+                                                                      x-text="lessonQuizChecked[q.q_number].is_correct ? '✓ Đúng' : '✗ Sai'"></span>
+                                                            </template>
+                                                            <button type="button"
+                                                                    x-show="lessonQuizData.reveal_policy === 'per_question' || role === 'teacher'"
+                                                                    @click="checkSingleLessonQuestion(q.q_number)"
+                                                                    class="btn-secondary text-xs py-1 px-2.5">Kiểm tra</button>
+                                                        </div>
+                                                    </div>
+
+                                                    <template x-if="q.q_type === 'mc'">
+                                                        <div class="grid grid-cols-4 gap-2">
+                                                            <template x-for="opt in ['A','B','C','D']" :key="opt">
+                                                                <button type="button"
+                                                                        @click="lessonQuizAnswers[q.q_number] = opt"
+                                                                        :class="lessonQuizAnswers[q.q_number] === opt ? 'selected' : ''"
+                                                                        class="ans-btn py-2 text-sm" x-text="opt"></button>
+                                                            </template>
+                                                        </div>
+                                                    </template>
+
+                                                    <template x-if="q.q_type === 'sa'">
+                                                        <input type="text" x-model="lessonQuizAnswers[q.q_number]" placeholder="Nhập đáp án..." class="form-input text-sm py-2 bg-white">
+                                                    </template>
+
+                                                    <!-- Đáp án & giải thích khi được phép xem -->
+                                                    <template x-if="lessonQuizChecked[q.q_number] || lessonQuizData.can_reveal_all">
+                                                        <div class="pt-2 border-t border-black/10 space-y-1.5 text-xs sm:text-sm">
+                                                            <div class="text-[#393832]">
+                                                                Đáp án đúng: <b class="font-mono text-[#1C1B18]" x-text="(lessonQuizChecked[q.q_number]?.correct_answer ?? q.correct_answer) || '—'"></b>
+                                                            </div>
+                                                            <div class="p-2.5 rounded-lg bg-white/90 border border-[#E6E4DE] exp-rich-body"
+                                                                 x-html="window.renderExplanationHtml(lessonQuizChecked[q.q_number]?.explanation ?? q.explanation)"></div>
+                                                        </div>
+                                                    </template>
+                                                </div>
+                                            </template>
+
+                                            <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
+                                                <span class="text-xs text-[#6F6C63]">Đề bài xem tại tab Tài liệu / Video bài học.</span>
+                                                <button type="button" @click="submitLessonQuiz()" :disabled="lessonQuizSubmitting" class="btn-primary py-2 px-5 text-sm">
+                                                    <span x-text="lessonQuizSubmitting ? 'Đang chấm...' : 'Nộp bài luyện tập'"></span>
                                                 </button>
                                             </div>
                                         </div>
@@ -1834,7 +2107,9 @@
                                             <span x-text="role==='teacher'?'Bảng điểm lớp':'Xem kết quả'"></span>
                                         </button>
                                     </div>
-                                    <div x-show="role==='teacher'" class="flex items-center justify-end gap-1 pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+                                    <div x-show="role==='teacher'" class="flex flex-wrap items-center justify-end gap-1 pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+                                        <button @click="openUploadAnswersModal('assignment', a.id, a.title, false)" class="btn-secondary py-1.5 px-2.5 text-xs" title="Nạp file đáp án & giải thích">Nạp đáp án</button>
+                                        <button @click="openQuestionEditorModal('assignment', a.id, a.title)" class="btn-secondary py-1.5 px-2.5 text-xs" title="Sửa đáp án & giải thích từng câu">Sửa câu</button>
                                         <button @click="regradeItem(a.id, 'assignment')" class="btn-secondary py-1.5 px-2.5 text-xs" title="Chấm lại toàn bộ bài nộp">Chấm lại</button>
                                         <button @click="openEditAssignmentModal(a)" class="btn-ghost text-slate-500 hover:text-[#1C1B18] hover:bg-[#F2F0EA] p-1.5" title="Sửa bài tập">
                                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
@@ -1871,9 +2146,12 @@
                         <template x-for="ex in exams" :key="ex.id">
                             <div class="card card-interactive p-4 sm:p-5 flex flex-col gap-3 sm:gap-4">
                                 <div class="flex items-center justify-between gap-2">
-                                    <div class="flex items-center gap-1.5 sm:gap-2">
-                                        <span class="badge badge-green text-xs">Đề kiểm tra</span>
-                                        <span x-show="ex.duration_minutes>0" class="badge badge-amber text-xs font-mono font-bold" x-text="ex.duration_minutes + ' phút'"></span>
+                                    <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                                        <span class="badge text-xs font-bold"
+                                              :class="ex.exam_mode==='hsa' ? 'bg-[#232320] text-[#FAF9F6]' : 'badge-green'"
+                                              x-text="ex.exam_mode==='hsa' ? 'ĐỀ HSA' : 'Đề kiểm tra'"></span>
+                                        <span x-show="ex.exam_mode==='hsa'" class="badge badge-amber text-xs font-mono font-bold">150 câu · 195p</span>
+                                        <span x-show="ex.exam_mode!=='hsa' && ex.duration_minutes>0" class="badge badge-amber text-xs font-mono font-bold" x-text="ex.duration_minutes + ' phút'"></span>
                                     </div>
                                     <span class="text-xs text-slate-400 font-mono truncate" x-text="ex.due_date?'Hạn: '+formatDateTimeDisplay(ex.due_date):'Không giới hạn'"></span>
                                 </div>
@@ -1882,18 +2160,31 @@
                                     <p class="text-xs sm:text-sm text-slate-500 whitespace-pre-line line-clamp-2" x-text="ex.content"></p>
                                 </div>
                                 <div class="flex flex-wrap gap-1.5 sm:gap-2">
-                                    <span class="badge badge-blue text-xs" x-text="ex.mc_count + ' câu TN'"></span>
-                                    <span class="badge badge-amber text-xs" x-text="ex.tf_count + ' câu Đ/S'"></span>
-                                    <span class="badge badge-gray text-xs" x-text="ex.sa_count + ' câu TLN'"></span>
+                                    <template x-if="ex.exam_mode==='hsa'">
+                                        <div class="flex flex-wrap gap-1.5">
+                                            <span class="badge badge-blue text-xs">Định lượng</span>
+                                            <span class="badge badge-blue text-xs">Định tính</span>
+                                            <span class="badge badge-gray text-xs">Khoa học (3/5) / Tiếng Anh</span>
+                                            <span x-show="ex.explanations_count > 0" class="badge badge-green text-xs" x-text="ex.explanations_count + ' câu có giải thích'"></span>
+                                        </div>
+                                    </template>
+                                    <template x-if="ex.exam_mode!=='hsa'">
+                                        <div class="flex flex-wrap gap-1.5">
+                                            <span class="badge badge-blue text-xs" x-text="ex.mc_count + ' câu TN'"></span>
+                                            <span class="badge badge-amber text-xs" x-text="ex.tf_count + ' câu Đ/S'"></span>
+                                            <span class="badge badge-gray text-xs" x-text="ex.sa_count + ' câu TLN'"></span>
+                                            <span x-show="ex.explanations_count > 0" class="badge badge-green text-xs" x-text="ex.explanations_count + ' có giải thích'"></span>
+                                        </div>
+                                    </template>
                                 </div>
                                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-3 border-t border-slate-100">
                                     <div class="grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto">
-                                        <button @click="if(!isExamNotOpenYet(ex)) openStudentWorkModal(ex,'exam')"
+                                        <button @click="handleStartExamClick(ex)"
                                                 :disabled="role==='student' && isExamNotOpenYet(ex)"
                                                 :class="(role==='student' && isExamNotOpenYet(ex)) ? 'opacity-60 cursor-not-allowed' : ''"
                                                 class="btn-primary py-2 px-3 text-xs sm:text-sm justify-center flex-1">
                                             <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
-                                            <span x-text="role==='teacher' ? 'Xem Form Thi' : (isExamNotOpenYet(ex) ? ('Mở lúc ' + formatDateTimeDisplay(ex.open_time)) : 'Vào Thi Ngay')"></span>
+                                            <span x-text="ex.exam_mode==='hsa' ? (role==='teacher' ? 'Mở phòng HSA' : (isExamNotOpenYet(ex) ? ('Mở lúc ' + formatDateTimeDisplay(ex.open_time)) : 'Luyện thi HSA')) : (role==='teacher' ? 'Xem Form Thi' : (isExamNotOpenYet(ex) ? ('Mở lúc ' + formatDateTimeDisplay(ex.open_time)) : 'Vào Thi Ngay'))"></span>
                                         </button>
                                         <button x-show="role==='teacher'" @click="openStatistics(ex,'exam')" class="btn-secondary py-2 px-3 text-xs sm:text-sm justify-center flex-1 col-span-2 sm:col-span-1 text-slate-700 border-slate-200">
                                             <svg class="w-4 h-4 flex-shrink-0 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 8v8m-4-5v5m-4-2v2m-2 4h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
@@ -1904,7 +2195,9 @@
                                             <span x-text="role==='teacher'?'Bảng điểm thi':'Xem kết quả'"></span>
                                         </button>
                                     </div>
-                                    <div x-show="role==='teacher'" class="flex items-center justify-end gap-1 pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+                                    <div x-show="role==='teacher'" class="flex flex-wrap items-center justify-end gap-1 pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+                                        <button @click="openUploadAnswersModal('exam', ex.id, ex.title, ex.exam_mode==='hsa')" class="btn-secondary py-1.5 px-2.5 text-xs" title="Nạp file đáp án & giải thích">Nạp đáp án</button>
+                                        <button @click="openQuestionEditorModal('exam', ex.id, ex.title)" class="btn-secondary py-1.5 px-2.5 text-xs" title="Sửa đáp án & giải thích từng câu">Sửa câu</button>
                                         <button @click="regradeItem(ex.id, 'exam')" class="btn-secondary py-1.5 px-2.5 text-xs" title="Chấm lại toàn bộ bài thi">Chấm lại</button>
                                         <button @click="openEditExamModal(ex)" class="btn-ghost text-slate-500 hover:text-[#1C1B18] hover:bg-[#F2F0EA] p-1.5" title="Sửa đề thi">
                                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
@@ -2834,6 +3127,32 @@
                     <label class="form-label">Ghi chú / Hướng dẫn bài học</label>
                     <textarea x-model="lessonForm.description" rows="3" placeholder="Nhập tóm tắt kiến thức, lời dặn học sinh..." class="form-input"></textarea>
                 </div>
+
+                <!-- Câu hỏi luyện tập cho bài học -->
+                <div class="rounded-xl p-4 space-y-3 bg-[#FBFAF8] border border-[#E6E4DE]">
+                    <div class="flex items-center justify-between gap-2">
+                        <h4 class="font-display font-bold text-sm text-[#1C1B18]">Câu hỏi luyện tập & giải thích</h4>
+                        <span class="text-[11px] text-[#6F6C63]">Dùng chung file .txt / .tex</span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="form-label text-xs">Số câu Trắc nghiệm</label>
+                            <input type="number" min="0" x-model.number="lessonForm.mc_count" class="form-input text-sm font-semibold bg-white">
+                        </div>
+                        <div>
+                            <label class="form-label text-xs">Số câu Điền đáp án</label>
+                            <input type="number" min="0" x-model.number="lessonForm.sa_count" class="form-input text-sm font-semibold bg-white">
+                        </div>
+                        <div>
+                            <label class="form-label text-xs">Hiện đáp án & giải thích</label>
+                            <select x-model="lessonForm.reveal_policy" class="form-input text-xs bg-white">
+                                <option value="after_submit">Sau khi nộp cả bài</option>
+                                <option value="per_question">Ngay sau từng câu</option>
+                            </select>
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-[#6F6C63]">Sau khi lưu bài học, dùng nút "Nạp đáp án (.txt/.tex)" hoặc "Sửa từng câu" trong tab Câu hỏi luyện tập.</p>
+                </div>
             </div>
             <div class="modal-footer">
                 <button @click="lessonModalOpen=false" class="btn-secondary">Hủy</button>
@@ -2853,7 +3172,16 @@
                 <div><label class="form-label">Tiêu đề bài tập *</label><input type="text" x-model="assignmentForm.title" placeholder="Ví dụ: Bài tập Ôn tập Hàm Số..." class="form-input"></div>
                 <div><label class="form-label">Link File PDF đề bài (Google Drive)</label><input type="text" x-model="assignmentForm.pdf_url" placeholder="Paste link Drive..." class="form-input"></div>
                 <div><label class="form-label">Mô tả / Hướng dẫn</label><textarea x-model="assignmentForm.content" rows="3" placeholder="Mô tả chi tiết..." class="form-input"></textarea></div>
-                <div><label class="form-label">Hạn nộp bài</label><input type="datetime-local" x-model="assignmentForm.due_date" class="form-input"></div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div><label class="form-label">Hạn nộp bài</label><input type="datetime-local" x-model="assignmentForm.due_date" class="form-input"></div>
+                    <div>
+                        <label class="form-label">Khi nào HS thấy đáp án & giải thích</label>
+                        <select x-model="assignmentForm.reveal_policy" class="form-input bg-white">
+                            <option value="after_submit">Sau khi nộp bài</option>
+                            <option value="after_due">Sau hạn nộp</option>
+                        </select>
+                    </div>
+                </div>
 
                 <!-- Question config -->
                 <div class="rounded-xl p-4 space-y-4 bg-primary-50/70 border border-primary-200">
@@ -3019,15 +3347,93 @@
                 <button @click="examModalOpen=false" class="btn-ghost"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
             </div>
             <div class="modal-body space-y-5 max-h-[72vh] overflow-y-auto">
-                <div><label class="form-label">Tiêu đề đề kiểm tra *</label><input type="text" x-model="examForm.title" placeholder="Ví dụ: Đề kiểm tra 1 tiết..." class="form-input"></div>
-                <div><label class="form-label">Thời gian làm bài (phút)</label><input type="number" min="0" x-model.number="examForm.duration_minutes" class="form-input font-bold text-emerald-700"></div>
-                <div><label class="form-label">Link File PDF đề thi (Google Drive)</label><input type="text" x-model="examForm.pdf_url" placeholder="Paste link Drive..." class="form-input"></div>
+                <!-- Chọn loại đề: Đề thường vs Đề thi HSA -->
+                <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-[#FBFAF8] border border-[#E6E4DE]">
+                    <div class="text-xs font-semibold text-[#393832]">Loại đề kiểm tra</div>
+                    <div class="flex bg-[#ECEAE4] p-1 rounded-lg gap-1">
+                        <button type="button" @click="examForm.exam_mode='standard'"
+                                :class="examForm.exam_mode!=='hsa' ? 'bg-white text-[#1C1B18] shadow-sm font-bold' : 'text-[#6F6C63] font-medium'"
+                                class="px-3 py-1 rounded-md text-xs transition">Đề thường</button>
+                        <button type="button" @click="examForm.exam_mode='hsa'; ensureHsaFormConfig()"
+                                :class="examForm.exam_mode==='hsa' ? 'bg-[#232320] text-[#FAF9F6] shadow-sm font-bold' : 'text-[#6F6C63] font-medium'"
+                                class="px-3 py-1 rounded-md text-xs transition">Đề thi HSA</button>
+                    </div>
+                </div>
+
+                <div><label class="form-label">Tiêu đề đề kiểm tra *</label><input type="text" x-model="examForm.title" placeholder="Ví dụ: Đề thi thử HSA số 01..." class="form-input"></div>
+                <div x-show="examForm.exam_mode!=='hsa'"><label class="form-label">Thời gian làm bài (phút)</label><input type="number" min="0" x-model.number="examForm.duration_minutes" class="form-input font-bold text-emerald-700"></div>
+                <div><label class="form-label">Link File PDF đề thi mặc định (Google Drive)</label><input type="text" x-model="examForm.pdf_url" placeholder="Paste link Drive..." class="form-input"></div>
                 <div><label class="form-label">Mô tả / Ghi chú</label><textarea x-model="examForm.content" rows="2" class="form-input"></textarea></div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div><label class="form-label">Giờ mở đề (tùy chọn)</label><input type="datetime-local" x-model="examForm.open_time" class="form-input"></div>
                     <div><label class="form-label">Hạn nộp bài</label><input type="datetime-local" x-model="examForm.due_date" class="form-input"></div>
                 </div>
 
+                <!-- CẤU HÌNH ĐỀ HSA -->
+                <div x-show="examForm.exam_mode==='hsa'" class="space-y-4">
+                    <div class="p-4 rounded-xl bg-[#F7EFE9]/70 border border-[#E6D5C8] space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <h4 class="font-display font-bold text-sm text-[#1C1B18]">Cấu trúc đề HSA (150 câu · 195 phút · 150 điểm)</h4>
+                                <p class="text-[11px] text-[#57554F]">Mỗi câu đúng 1 điểm. Đề hiển thị qua PDF, bên dưới chỉ cấu hình số câu và chùm câu.</p>
+                            </div>
+                            <button type="button" @click="applyStandardHsaPreset()" class="btn-secondary text-xs py-1.5 px-3 bg-white">Đặt lại chuẩn HSA 2027</button>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div><label class="form-label text-xs">PDF riêng — Định lượng (tùy chọn)</label><input type="text" x-model="examForm.hsa_config.pdf_urls.quant" placeholder="Để trống dùng PDF mặc định" class="form-input text-xs py-1.5 bg-white"></div>
+                            <div><label class="form-label text-xs">PDF riêng — Định tính (tùy chọn)</label><input type="text" x-model="examForm.hsa_config.pdf_urls.qual" placeholder="Để trống dùng PDF mặc định" class="form-input text-xs py-1.5 bg-white"></div>
+                            <div><label class="form-label text-xs">PDF riêng — Khoa học (tùy chọn)</label><input type="text" x-model="examForm.hsa_config.pdf_urls.science" placeholder="Để trống dùng PDF mặc định" class="form-input text-xs py-1.5 bg-white"></div>
+                            <div><label class="form-label text-xs">PDF riêng — Tiếng Anh (tùy chọn)</label><input type="text" x-model="examForm.hsa_config.pdf_urls.english" placeholder="Để trống dùng PDF mặc định" class="form-input text-xs py-1.5 bg-white"></div>
+                        </div>
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-[#E6D5C8]">
+                            <div><label class="form-label text-[11px]">Phút Định lượng</label><input type="number" min="1" x-model.number="examForm.hsa_config.durations.quant" class="form-input text-xs py-1.5 bg-white font-mono"></div>
+                            <div><label class="form-label text-[11px]">Phút Định tính</label><input type="number" min="1" x-model.number="examForm.hsa_config.durations.qual" class="form-input text-xs py-1.5 bg-white font-mono"></div>
+                            <div><label class="form-label text-[11px]">Phút Khoa học</label><input type="number" min="1" x-model.number="examForm.hsa_config.durations.science" class="form-input text-xs py-1.5 bg-white font-mono"></div>
+                            <div><label class="form-label text-[11px]">Phút Tiếng Anh</label><input type="number" min="1" x-model.number="examForm.hsa_config.durations.english" class="form-input text-xs py-1.5 bg-white font-mono"></div>
+                        </div>
+                    </div>
+
+                    <div class="rounded-xl border border-[#E6E4DE] overflow-x-auto bg-white">
+                        <table class="w-full text-xs">
+                            <thead class="bg-[#FBFAF8] border-b border-[#E6E4DE] text-[#57554F]">
+                                <tr>
+                                    <th class="text-left p-2.5 font-semibold">Môn</th>
+                                    <th class="text-center p-2 font-semibold w-20">TN</th>
+                                    <th class="text-center p-2 font-semibold w-20">Điền</th>
+                                    <th class="text-left p-2 font-semibold">Câu điền (vd: 36-50 hoặc 17)</th>
+                                    <th class="text-left p-2 font-semibold">Chùm câu (vd: 26-30, 31-35)</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-[#F2F0EA]">
+                                <template x-for="subj in ['TOAN','VAN','LI','HOA','SINH','SU','DIA','ANH']" :key="'hsa_cfg_' + subj">
+                                    <tr>
+                                        <td class="p-2.5 font-semibold text-[#1C1B18] whitespace-nowrap">
+                                            <span x-text="subj"></span>
+                                            <span class="text-[11px] font-normal text-[#6F6C63] block" x-text="hsaSubjectLabel(subj)"></span>
+                                        </td>
+                                        <td class="p-1.5"><input type="number" min="0" x-model.number="examForm.hsa_config.subjects[subj].mc_count" class="form-input text-xs py-1 px-2 text-center font-mono"></td>
+                                        <td class="p-1.5">
+                                            <input type="number" min="0" :disabled="subj==='VAN' || subj==='ANH'" x-model.number="examForm.hsa_config.subjects[subj].sa_count" class="form-input text-xs py-1 px-2 text-center font-mono disabled:bg-slate-100 disabled:text-slate-400">
+                                        </td>
+                                        <td class="p-1.5">
+                                            <input type="text" :disabled="subj==='VAN' || subj==='ANH'" x-model="examForm.hsa_sa_text[subj]" placeholder="Mặc định cuối" class="form-input text-xs py-1 px-2 font-mono disabled:bg-slate-100">
+                                        </td>
+                                        <td class="p-1.5">
+                                            <input type="text" x-model="examForm.hsa_cluster_text[subj]" placeholder="vd: 26-30, 31-35" class="form-input text-xs py-1 px-2 font-mono">
+                                        </td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="p-3 rounded-lg bg-[#FFF8EB] border border-[#E6D0A7] text-xs text-[#875615] flex items-start gap-2">
+                        <span class="hsa-notice-bang">!</span>
+                        <span>Đáp án câu điền HSA bắt buộc là <b>số nguyên</b> (vd: <code>-1</code>) hoặc <b>phân số tối giản</b> (vd: <code>-3/4</code>), không đơn vị, không thập phân. Sau khi lưu đề, bấm <b>Nạp đáp án</b> trên thẻ đề để upload file <code>.txt/.tex</code>.</span>
+                    </div>
+                </div>
+
+                <!-- CẤU HÌNH ĐỀ THƯỜNG (GIỮ NGUYÊN) -->
+                <div x-show="examForm.exam_mode!=='hsa'" class="space-y-5">
                 <div class="rounded-xl p-4 space-y-4 bg-primary-50/70 border border-primary-200">
                     <h4 class="font-display font-bold text-sm text-primary-800">Cấu hình câu hỏi</h4>
                     <div class="grid grid-cols-3 gap-3">
@@ -3170,6 +3576,7 @@
                         </div>
                     </template>
                 </div>
+                </div><!-- /exam_mode !== hsa -->
             </div>
             <div class="modal-footer">
                 <button @click="examModalOpen=false" class="btn-secondary">Hủy</button>
@@ -3672,25 +4079,103 @@
                 <template x-if="submissionDetailLoading"><div class="py-12 flex justify-center"><div class="spinner"></div></div></template>
                 <template x-if="submissionDetail && !submissionDetailLoading">
                     <div class="space-y-5">
+                        <!-- Tóm tắt điểm -->
                         <div class="grid grid-cols-3 gap-2 sm:gap-3">
                             <div class="stat-card text-center" style="padding:12px"><div class="text-xs text-slate-500">Điểm gốc</div><div class="font-display font-bold text-lg text-slate-800" x-text="submissionDetail.raw_score + ' / ' + submissionDetail.max_score"></div></div>
                             <div class="stat-card text-center" style="padding:12px"><div class="text-xs text-slate-500">Thang 10</div><div class="font-display font-bold text-lg" :class="submissionDetail.score>=5?'text-emerald-600':'text-red-600'" x-text="submissionDetail.score + 'đ'"></div></div>
-                            <div class="stat-card text-center" style="padding:12px"><div class="text-xs text-slate-500">Số câu đúng</div><div class="font-display font-bold text-lg text-[#1C1B18]" x-text="getDetailCorrectSummary()"></div></div>
+                            <div class="stat-card text-center" style="padding:12px"><div class="text-xs text-slate-500">Số câu đúng</div><div class="font-display font-bold text-lg text-[#1C1B18]" x-text="submissionDetail.exam_mode==='hsa' ? ((submissionDetail.correct_count || 0) + '/' + (submissionDetail.total_questions || 0)) : getDetailCorrectSummary()"></div></div>
                         </div>
 
-                        <!-- Trắc nghiệm -->
-                        <template x-if="submissionDetail.breakdown.mc.length > 0">
+                        <!-- Cảnh báo khóa đáp án (BTVN: sau hạn nộp) -->
+                        <template x-if="submissionDetail.can_view_answers === false">
+                            <div class="p-3.5 rounded-xl bg-[#FFF8EB] border border-[#E6D0A7] text-xs sm:text-sm text-[#875615] flex items-start gap-2.5">
+                                <span class="hsa-notice-bang">!</span>
+                                <span x-text="submissionDetail.reveal_message || 'Đáp án và giải thích chưa được mở.'"></span>
+                            </div>
+                        </template>
+
+                        <!-- CHI TIẾT BÀI THI HSA (THEO PHẦN & THEO MÔN + GIẢI THÍCH) -->
+                        <template x-if="submissionDetail.exam_mode==='hsa' && submissionDetail.hsa_breakdown">
+                            <div class="space-y-5">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div class="flex flex-wrap gap-2">
+                                        <template x-for="sec in submissionDetail.hsa_breakdown" :key="'sum_' + sec.section">
+                                            <div class="px-3 py-1.5 rounded-xl bg-[#FBFAF8] border border-[#E6E4DE] text-xs">
+                                                <span class="font-semibold text-[#57554F]" x-text="sec.label + ': '"></span>
+                                                <span class="font-mono font-bold text-[#1C1B18]" x-text="sec.score + '/' + sec.total"></span>
+                                            </div>
+                                        </template>
+                                    </div>
+                                    <label class="inline-flex items-center gap-1.5 text-xs font-medium text-[#393832] cursor-pointer select-none">
+                                        <input type="checkbox" x-model="detailOnlyWrong" class="rounded border-[#D6D3CB]">
+                                        <span>Chỉ hiện câu sai / bỏ trống</span>
+                                    </label>
+                                </div>
+
+                                <template x-for="sec in submissionDetail.hsa_breakdown" :key="'bsec_' + sec.section">
+                                    <div class="space-y-4">
+                                        <div class="pb-1.5 border-b border-[#E6E4DE] flex items-center justify-between">
+                                            <h4 class="font-display font-bold text-sm text-[#1C1B18]" x-text="sec.label"></h4>
+                                            <span class="badge badge-amber font-mono text-xs" x-text="sec.score + ' / ' + sec.total + ' điểm'"></span>
+                                        </div>
+                                        <template x-for="sb in sec.subjects" :key="'bsb_' + sb.subject">
+                                            <div class="space-y-2.5">
+                                                <div class="flex items-center justify-between">
+                                                    <span class="text-xs font-bold uppercase tracking-wide text-[#57554F]" x-text="sb.label + ' (' + sb.subject + ')'"></span>
+                                                    <span class="text-xs font-mono font-bold text-[#9A5B32]" x-text="sb.score + '/' + sb.total + ' câu'"></span>
+                                                </div>
+                                                <div class="space-y-2">
+                                                    <template x-for="q in sb.questions.filter(x => !detailOnlyWrong || !x.is_correct)" :key="'bq_' + sb.subject + '_' + q.q_number">
+                                                        <div class="p-3 rounded-xl border space-y-2 text-xs sm:text-sm"
+                                                             :class="q.is_correct ? 'bg-[#EDF5F0] border-[#B8D7C4]' : 'bg-[#FBEDEC] border-[#E7BCB8]'">
+                                                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                                                <div class="flex items-center gap-2">
+                                                                    <span class="font-bold text-[#1C1B18]" x-text="'Câu ' + q.q_number"></span>
+                                                                    <span class="badge badge-gray text-[11px]" x-text="q.q_type === 'sa' ? 'Điền đáp án' : 'Trắc nghiệm'"></span>
+                                                                    <span x-show="q.cluster_label" class="badge badge-blue text-[11px]" x-text="q.cluster_label"></span>
+                                                                </div>
+                                                                <span class="text-xs font-bold" :class="q.is_correct ? 'text-[#1F5C38]' : 'text-[#8C2D26]'" x-text="q.is_correct ? '✓ +1đ' : '✗ 0đ'"></span>
+                                                            </div>
+                                                            <div class="flex flex-wrap gap-4 text-xs text-[#393832]">
+                                                                <span>Bạn chọn/nhập: <b class="font-mono" x-text="q.student_answer || 'Bỏ trống'"></b></span>
+                                                                <span>Đáp án đúng: <b class="font-mono text-[#1C1B18]" x-text="q.correct_answer || '—'"></b></span>
+                                                            </div>
+                                                            <div class="p-2.5 rounded-lg bg-white/95 border border-black/10 exp-rich-body"
+                                                                 x-html="window.renderExplanationHtml(q.explanation)"></div>
+                                                        </div>
+                                                    </template>
+                                                </div>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </template>
+                            </div>
+                        </template>
+
+                        <!-- Trắc nghiệm (đề thường / BTVN) -->
+                        <template x-if="submissionDetail.exam_mode!=='hsa' && submissionDetail.breakdown.mc.length > 0">
                             <div>
-                                <div class="text-xs font-bold text-[#1C1B18] mb-2 uppercase tracking-wide">I. Trắc nghiệm</div>
-                                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                                    <template x-for="q in submissionDetail.breakdown.mc" :key="q.question">
-                                        <div class="p-2.5 rounded-xl border text-sm" :class="q.is_correct ? 'bg-emerald-50 border-emerald-200' : 'bg-red-50 border-red-200'">
+                                <div class="flex items-center justify-between mb-2">
+                                    <div class="text-xs font-bold text-[#1C1B18] uppercase tracking-wide">I. Trắc nghiệm</div>
+                                    <label x-show="submissionDetail.can_view_answers !== false" class="inline-flex items-center gap-1.5 text-xs text-[#57554F] cursor-pointer">
+                                        <input type="checkbox" x-model="detailOnlyWrong" class="rounded border-[#D6D3CB]">
+                                        <span>Chỉ câu sai</span>
+                                    </label>
+                                </div>
+                                <div class="space-y-2">
+                                    <template x-for="q in submissionDetail.breakdown.mc.filter(x => !detailOnlyWrong || !x.is_correct)" :key="q.question">
+                                        <div class="p-2.5 sm:p-3 rounded-xl border text-sm space-y-1.5" :class="q.is_correct ? 'bg-emerald-50 border-emerald-200' : 'bg-red-50 border-red-200'">
                                             <div class="flex items-center justify-between">
                                                 <span class="font-bold text-slate-800" x-text="q.question"></span>
                                                 <span class="text-xs font-bold" :class="q.is_correct ? 'text-emerald-600' : 'text-red-600'" x-text="q.is_correct ? '✓ Đúng' : '✗ Sai'"></span>
                                             </div>
-                                            <div class="text-xs text-slate-600 mt-1">Chọn: <b x-text="q.student_answer || 'Bỏ trống'"></b></div>
-                                            <div class="text-xs text-slate-600">Đáp án: <b x-text="q.correct_answer || '—'"></b></div>
+                                            <div class="flex flex-wrap gap-4 text-xs text-slate-600">
+                                                <span>Chọn: <b x-text="q.student_answer || 'Bỏ trống'"></b></span>
+                                                <span x-show="submissionDetail.can_view_answers !== false">Đáp án: <b x-text="q.correct_answer || '—'"></b></span>
+                                            </div>
+                                            <div x-show="submissionDetail.can_view_answers !== false"
+                                                 class="p-2 rounded-lg bg-white/95 border border-black/10 text-xs exp-rich-body"
+                                                 x-html="window.renderExplanationHtml(q.explanation)"></div>
                                         </div>
                                     </template>
                                 </div>
@@ -3698,7 +4183,7 @@
                         </template>
 
                         <!-- Đúng / Sai -->
-                        <template x-if="submissionDetail.breakdown.tf.length > 0">
+                        <template x-if="submissionDetail.exam_mode!=='hsa' && submissionDetail.breakdown.tf.length > 0">
                             <div>
                                 <div class="text-xs font-semibold text-[#393832] mb-2 uppercase tracking-wide">II. Đúng / Sai</div>
                                 <div class="space-y-2">
@@ -3713,7 +4198,7 @@
                                                     <div class="p-2 rounded-lg border text-xs" :class="s.is_correct ? 'bg-emerald-50 border-emerald-200' : 'bg-red-50 border-red-200'">
                                                         <div class="font-bold text-slate-700" x-text="s.sub_question"></div>
                                                         <div class="text-slate-600">Chọn: <b x-text="s.student_answer || 'Bỏ trống'"></b></div>
-                                                        <div class="text-slate-600">Đáp án: <b x-text="s.correct_answer || '—'"></b></div>
+                                                        <div x-show="submissionDetail.can_view_answers !== false" class="text-slate-600">Đáp án: <b x-text="s.correct_answer || '—'"></b></div>
                                                     </div>
                                                 </template>
                                             </div>
@@ -3724,18 +4209,23 @@
                         </template>
 
                         <!-- Trả lời ngắn -->
-                        <template x-if="submissionDetail.breakdown.sa.length > 0">
+                        <template x-if="submissionDetail.exam_mode!=='hsa' && submissionDetail.breakdown.sa.length > 0">
                             <div>
                                 <div class="text-xs font-bold text-slate-600 mb-2 uppercase tracking-wide">III. Trả lời ngắn</div>
-                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                    <template x-for="q in submissionDetail.breakdown.sa" :key="q.question">
-                                        <div class="p-2.5 rounded-xl border text-sm" :class="q.is_correct ? 'bg-emerald-50 border-emerald-200' : 'bg-red-50 border-red-200'">
+                                <div class="space-y-2">
+                                    <template x-for="q in submissionDetail.breakdown.sa.filter(x => !detailOnlyWrong || !x.is_correct)" :key="q.question">
+                                        <div class="p-2.5 sm:p-3 rounded-xl border text-sm space-y-1.5" :class="q.is_correct ? 'bg-emerald-50 border-emerald-200' : 'bg-red-50 border-red-200'">
                                             <div class="flex items-center justify-between">
                                                 <span class="font-bold text-slate-800" x-text="q.question"></span>
                                                 <span class="text-xs font-bold" :class="q.is_correct ? 'text-emerald-600' : 'text-red-600'" x-text="q.is_correct ? '✓ Đúng' : '✗ Sai'"></span>
                                             </div>
-                                            <div class="text-xs text-slate-600 mt-1">Trả lời: <b x-text="q.student_answer || 'Bỏ trống'"></b></div>
-                                            <div class="text-xs text-slate-600">Đáp án: <b x-text="q.correct_answer || '—'"></b></div>
+                                            <div class="flex flex-wrap gap-4 text-xs text-slate-600">
+                                                <span>Trả lời: <b x-text="q.student_answer || 'Bỏ trống'"></b></span>
+                                                <span x-show="submissionDetail.can_view_answers !== false">Đáp án: <b x-text="q.correct_answer || '—'"></b></span>
+                                            </div>
+                                            <div x-show="submissionDetail.can_view_answers !== false"
+                                                 class="p-2 rounded-lg bg-white/95 border border-black/10 text-xs exp-rich-body"
+                                                 x-html="window.renderExplanationHtml(q.explanation)"></div>
                                         </div>
                                     </template>
                                 </div>
@@ -4061,6 +4551,538 @@
         </div>
     </div>
 
+    <!-- ══════════════════════════ MODAL: SẢNH CHỌN PHẦN THI & 3 MÔN KHOA HỌC (HSA) ══════════════════════════ -->
+    <div x-show="hsaLobbyOpen" x-cloak class="modal-overlay p-2 sm:p-4" style="z-index:55" @keydown.escape.window="hsaLobbyOpen=false">
+        <div class="modal-box max-w-2xl w-full my-auto max-h-[94vh] flex flex-col overflow-hidden">
+            <div class="modal-header flex-shrink-0">
+                <div class="min-w-0 pr-2">
+                    <div class="flex items-center gap-2">
+                        <span class="badge bg-[#232320] text-[#FAF9F6] text-[11px] font-bold">PHÒNG THI HSA</span>
+                        <h3 class="modal-title truncate" x-text="hsaLobbyExam?.title || 'Luyện thi HSA'"></h3>
+                    </div>
+                    <p class="text-xs text-[#6F6C63] mt-0.5">Chọn thi đủ 3 phần liên tiếp hoặc luyện riêng từng phần. Mỗi phần có đồng hồ riêng.</p>
+                </div>
+                <button @click="hsaLobbyOpen=false" class="btn-ghost flex-shrink-0"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+            </div>
+            <div class="modal-body space-y-5 overflow-y-auto flex-1">
+                <!-- Banner nếu có phiên đang làm dở -->
+                <template x-if="hsaPendingSession">
+                    <div class="p-4 rounded-xl bg-[#EDF5F0] border border-[#B8D7C4] space-y-2.5">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <div class="font-bold text-sm text-[#1F5C38]">Bạn đang có bài làm dở chưa nộp!</div>
+                                <div class="text-xs text-[#393832] mt-0.5">
+                                    Phần hiện tại: <b x-text="hsaPendingSession.sections?.[hsaPendingSession.current_section_idx]?.label || '—'"></b>
+                                    <span x-show="hsaPendingSession.selected_sciences?.length === 3"
+                                          x-text="' · Môn KH đã khóa: ' + (hsaPendingSession.selected_sciences || []).join(', ')"></span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" @click="resumeHsaSession()" class="btn-primary py-2 px-4 text-xs">Tiếp tục làm bài</button>
+                            <button type="button" @click="resetAndStayHsaLobby()" class="btn-secondary py-2 px-3 text-xs text-[#8C2D26] border-[#E7BCB8]">Hủy phiên cũ, làm lại</button>
+                        </div>
+                    </div>
+                </template>
+
+                <!-- Chọn chế độ thi -->
+                <div class="space-y-2">
+                    <label class="form-label">Chọn chế độ luyện thi</label>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <button type="button" @click="hsaLobbyMode='full'"
+                                :class="hsaLobbyMode==='full' ? 'border-[#9A5B32] bg-[#F7EFE9] ring-1 ring-[#9A5B32]' : 'border-[#E6E4DE] bg-white hover:bg-[#FBFAF8]'"
+                                class="p-3 rounded-xl border text-left transition sm:col-span-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="font-bold text-sm text-[#1C1B18]">Thi đủ 3 phần liên tiếp</span>
+                                <span class="badge badge-amber font-mono text-[11px]">150 câu · 195p</span>
+                            </div>
+                            <p class="text-xs text-[#57554F] mt-0.5">Định lượng (75p) → Định tính (60p) → Phần tự chọn (60p)</p>
+                        </button>
+                        <button type="button" @click="hsaLobbyMode='quant'"
+                                :class="hsaLobbyMode==='quant' ? 'border-[#9A5B32] bg-[#F7EFE9]' : 'border-[#E6E4DE] bg-white hover:bg-[#FBFAF8]'"
+                                class="p-3 rounded-xl border text-left transition">
+                            <div class="font-bold text-sm text-[#1C1B18]">1. Định lượng</div>
+                            <div class="text-xs text-[#6F6C63]">Toán học & xử lí số liệu · 75p</div>
+                        </button>
+                        <button type="button" @click="hsaLobbyMode='qual'"
+                                :class="hsaLobbyMode==='qual' ? 'border-[#9A5B32] bg-[#F7EFE9]' : 'border-[#E6E4DE] bg-white hover:bg-[#FBFAF8]'"
+                                class="p-3 rounded-xl border text-left transition">
+                            <div class="font-bold text-sm text-[#1C1B18]">2. Định tính</div>
+                            <div class="text-xs text-[#6F6C63]">Văn học - Ngôn ngữ · 60p</div>
+                        </button>
+                        <button type="button" @click="hsaLobbyMode='science'"
+                                :class="hsaLobbyMode==='science' ? 'border-[#9A5B32] bg-[#F7EFE9]' : 'border-[#E6E4DE] bg-white hover:bg-[#FBFAF8]'"
+                                class="p-3 rounded-xl border text-left transition">
+                            <div class="font-bold text-sm text-[#1C1B18]">3a. Khoa học</div>
+                            <div class="text-xs text-[#6F6C63]">Chọn 3/5 môn (17+17+16) · 60p</div>
+                        </button>
+                        <button type="button" @click="hsaLobbyMode='english'"
+                                :class="hsaLobbyMode==='english' ? 'border-[#9A5B32] bg-[#F7EFE9]' : 'border-[#E6E4DE] bg-white hover:bg-[#FBFAF8]'"
+                                class="p-3 rounded-xl border text-left transition">
+                            <div class="font-bold text-sm text-[#1C1B18]">3b. Tiếng Anh</div>
+                            <div class="text-xs text-[#6F6C63]">35 câu đơn + 3 chùm × 5 · 60p</div>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Khi thi đủ 3 phần: chọn phần thứ 3 -->
+                <div x-show="hsaLobbyMode==='full'" class="space-y-2">
+                    <label class="form-label">Chọn phần thi thứ 3</label>
+                    <div class="flex gap-2">
+                        <button type="button" @click="hsaLobbyThirdPart='science'"
+                                :class="hsaLobbyThirdPart==='science' ? 'bg-[#232320] text-[#FAF9F6] border-[#232320]' : 'bg-white text-[#393832] border-[#D6D3CB]'"
+                                class="flex-1 py-2 px-3 rounded-lg border text-xs sm:text-sm font-semibold transition">Khoa học (3/5 môn)</button>
+                        <button type="button" @click="hsaLobbyThirdPart='english'"
+                                :class="hsaLobbyThirdPart==='english' ? 'bg-[#232320] text-[#FAF9F6] border-[#232320]' : 'bg-white text-[#393832] border-[#D6D3CB]'"
+                                class="flex-1 py-2 px-3 rounded-lg border text-xs sm:text-sm font-semibold transition">Tiếng Anh</button>
+                    </div>
+                </div>
+
+                <!-- Bộ chọn đúng 3 trong 5 môn Khoa học -->
+                <div x-show="hsaLobbyNeedsScience()" class="space-y-3 p-4 rounded-xl bg-[#FBFAF8] border border-[#E6E4DE]">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="font-bold text-sm text-[#1C1B18]">Chọn đúng 3 trong 5 môn Khoa học</span>
+                        <span class="badge font-mono text-xs"
+                              :class="hsaSelectedSciences.length === 3 ? 'badge-green' : 'badge-red'"
+                              x-text="hsaSelectedSciences.length + '/3 môn'"></span>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        <template x-for="sc in [{code:'LI',name:'Vật lí',field:'KHTN'},{code:'HOA',name:'Hóa học',field:'KHTN'},{code:'SINH',name:'Sinh học',field:'KHTN'},{code:'SU',name:'Lịch sử',field:'KHXH'},{code:'DIA',name:'Địa lí',field:'KHXH'}]" :key="sc.code">
+                            <button type="button" @click="toggleHsaScience(sc.code)"
+                                    :class="hsaSelectedSciences.includes(sc.code) ? 'bg-[#9A5B32] text-white border-[#9A5B32]' : 'bg-white text-[#393832] border-[#D6D3CB] hover:bg-[#F2F0EA]'"
+                                    class="p-2.5 rounded-xl border text-left transition flex flex-col gap-0.5">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-bold text-xs sm:text-sm" x-text="sc.name"></span>
+                                    <span class="text-[10px] font-mono opacity-80" x-text="sc.field"></span>
+                                </div>
+                                <span x-show="hsaSelectedSciences.includes(sc.code) && hsaSelectedSciences.length === 3"
+                                      class="text-[11px] font-mono opacity-90"
+                                      x-text="getHsaPreviewScienceAllocation()[sc.code] + ' câu'"></span>
+                            </button>
+                        </template>
+                    </div>
+                    <div class="text-xs text-[#57554F]" x-show="hsaSelectedSciences.length === 3">
+                        Phân bổ: <b class="font-mono text-[#1C1B18]" x-text="formatHsaAllocationText()"></b> (2 môn cùng lĩnh vực được 17 câu, môn còn lại 16 câu).
+                    </div>
+                    <div class="p-2.5 rounded-lg bg-[#FFF8EB] border border-[#E6D0A7] text-xs text-[#875615] flex items-start gap-2">
+                        <span class="hsa-notice-bang">!</span>
+                        <span>Lưu ý: Sau khi bấm <b>Bắt đầu làm bài</b>, tổ hợp 3 môn sẽ bị khóa và không thể đổi.</span>
+                    </div>
+                </div>
+
+                <!-- Lưu ý quy định nhập đáp án cho HS -->
+                <div class="p-3 rounded-xl bg-[#FFF8EB] border border-[#E6D0A7] text-xs text-[#875615] flex items-start gap-2">
+                    <span class="hsa-notice-bang">!</span>
+                    <span><b>Lưu ý định dạng câu điền đáp án:</b> Chỉ nhập <b>số nguyên</b> (vd: <code>-1</code>) hoặc <b>phân số tối giản</b> (vd: <code>-3/4</code>). Không nhập đơn vị, dấu phẩy/thập phân hay phân số chưa tối giản (vd: <code>2/4</code> sẽ bị tính sai).</span>
+                </div>
+            </div>
+            <div class="modal-footer flex-shrink-0">
+                <button type="button" @click="hsaLobbyOpen=false" class="btn-secondary">Hủy</button>
+                <button type="button" @click="startHsaExam()"
+                        :disabled="hsaLobbyNeedsScience() && hsaSelectedSciences.length !== 3"
+                        class="btn-primary disabled:opacity-50 disabled:cursor-not-allowed">
+                    Bắt đầu làm bài
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ══════════════════════════ MODAL: PHÒNG THI HSA FULL-SCREEN ══════════════════════════ -->
+    <div x-show="hsaRoomOpen" x-cloak class="fixed inset-0 z-50 flex flex-col bg-[#F6F5F2]">
+        <!-- Top Bar -->
+        <header class="bg-white border-b border-[#E6E4DE] px-3 sm:px-5 py-2.5 flex-shrink-0 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="badge bg-[#232320] text-[#FAF9F6] text-[11px] font-bold flex-shrink-0">HSA</span>
+                    <h3 class="font-display font-bold text-sm sm:text-base text-[#1C1B18] truncate" x-text="hsaLobbyExam?.title"></h3>
+                </div>
+                <div class="flex items-center gap-2 flex-shrink-0">
+                    <span class="hidden sm:inline text-[11px] text-[#6F6C63] font-mono" x-text="hsaSaveStatus"></span>
+                    <div class="timer-box text-xs sm:text-sm py-1 px-2.5"
+                         :class="hsaRemainingSec <= 60 ? 'warn-1' : (hsaRemainingSec <= 300 ? 'warn-5' : (hsaRemainingSec <= 600 ? 'warn-10' : ''))">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <span class="font-mono font-bold text-sm sm:text-base" x-text="formatTimerDisplay(hsaRemainingSec)"></span>
+                    </div>
+                    <button type="button" @click="closeHsaRoom()" class="btn-secondary py-1.5 px-2.5 text-xs">Thoát</button>
+                </div>
+            </div>
+
+            <!-- Thanh tiến trình các phần -->
+            <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                <template x-for="(sec, sIdx) in (hsaSession?.sections || [])" :key="'pill_' + sec.section">
+                    <div class="px-2.5 py-1 rounded-lg text-xs flex items-center gap-1.5 flex-shrink-0 border"
+                         :class="sIdx === hsaSession.current_section_idx ? 'bg-[#9A5B32] text-white border-[#9A5B32] font-bold' : (sec.submitted ? 'bg-[#EDF5F0] text-[#1F5C38] border-[#B8D7C4]' : 'bg-[#FBFAF8] text-[#6F6C63] border-[#E6E4DE]')">
+                        <span x-text="(sIdx + 1) + '. ' + sec.label"></span>
+                        <span x-show="sec.submitted">✓</span>
+                    </div>
+                </template>
+                <span x-show="getHsaCurrentSection()?.section === 'science'" class="ml-auto text-[11px] font-mono text-[#57554F] flex-shrink-0">
+                    Môn đã khóa: <b x-text="(hsaSession?.selected_sciences || []).join(', ')"></b>
+                </span>
+            </div>
+        </header>
+
+        <!-- Body: 2 cột Desktop (PDF trái, Phiếu phải), Mobile PDF thu gọn ở trên -->
+        <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 overflow-hidden">
+            <!-- Cột trái: Đề bài PDF (thu gọn được trên mobile) -->
+            <div class="lg:col-span-6 xl:col-span-7 bg-white border-b lg:border-b-0 lg:border-r border-[#E6E4DE] flex flex-col min-h-0">
+                <div class="px-3 py-2 bg-[#FBFAF8] border-b border-[#E6E4DE] flex items-center justify-between gap-2 flex-shrink-0">
+                    <span class="text-xs font-bold text-[#393832]" x-text="'Đề bài PDF — ' + (getHsaCurrentSection()?.full_label || '')"></span>
+                    <div class="flex items-center gap-1.5">
+                        <a x-show="getHsaCurrentSection()?.pdf_url" :href="parseDriveUrl(getHsaCurrentSection()?.pdf_url).openUrl" target="_blank" rel="noopener" class="btn-secondary text-[11px] py-1 px-2">Mở tab mới</a>
+                        <button type="button" @click="hsaMobilePdfCollapsed = !hsaMobilePdfCollapsed" class="lg:hidden btn-secondary text-[11px] py-1 px-2.5"
+                                x-text="hsaMobilePdfCollapsed ? 'Hiện đề PDF' : 'Thu gọn PDF'"></button>
+                    </div>
+                </div>
+                <div class="flex-1 min-h-0 p-2 sm:p-3 overflow-hidden" :class="hsaMobilePdfCollapsed ? 'hidden lg:flex lg:flex-col' : 'flex flex-col h-[40vh] lg:h-full'">
+                    <template x-if="getHsaCurrentSection()?.pdf_url && parseDriveUrl(getHsaCurrentSection()?.pdf_url).kind !== 'folder'">
+                        <iframe loading="lazy" :src="parseDriveUrl(getHsaCurrentSection()?.pdf_url).previewUrl" class="w-full flex-1 rounded-xl border border-[#E6E4DE]" frameborder="0"></iframe>
+                    </template>
+                    <template x-if="!getHsaCurrentSection()?.pdf_url">
+                        <div class="flex-1 rounded-xl border border-dashed border-[#D6D3CB] bg-[#FBFAF8] p-6 flex items-center justify-center text-center text-xs sm:text-sm text-[#6F6C63]">
+                            Phần này chưa gắn file PDF đề bài. Vui lòng xem đề do giáo viên cung cấp và chọn đáp án ở cột bên phải.
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Cột phải: Bảng số câu + Phiếu trả lời theo từng môn & chùm câu -->
+            <div class="lg:col-span-6 xl:col-span-5 bg-white flex flex-col min-h-0 overflow-hidden">
+                <!-- Bảng số câu sticky -->
+                <div class="px-3 sm:px-4 py-2.5 bg-[#FBFAF8] border-b border-[#E6E4DE] flex-shrink-0 space-y-2">
+                    <div class="flex items-center justify-between gap-2 text-xs">
+                        <span class="font-semibold text-[#393832]" x-text="'Đã làm: ' + getHsaSectionProgress().answered + '/' + getHsaSectionProgress().total + (getHsaSectionProgress().flagged > 0 ? ' · Xem lại: ' + getHsaSectionProgress().flagged : '')"></span>
+                        <div class="flex items-center gap-2 text-[10px] text-[#6F6C63]">
+                            <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded bg-white border border-[#D6D3CB] inline-block"></i>Chưa làm</span>
+                            <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded bg-[#232320] inline-block"></i>Đã làm</span>
+                            <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-[#9A5B32] inline-block"></i>Xem lại</span>
+                        </div>
+                    </div>
+                    <div class="max-h-24 overflow-y-auto space-y-1.5">
+                        <template x-for="sb in (getHsaCurrentSection()?.subjects || [])" :key="'grid_sb_' + sb.subject">
+                            <div class="flex items-start gap-1.5 flex-wrap">
+                                <span x-show="(getHsaCurrentSection()?.subjects || []).length > 1" class="text-[10px] font-bold font-mono text-[#57554F] pt-1 w-10 flex-shrink-0" x-text="sb.subject"></span>
+                                <div class="flex flex-wrap gap-1 flex-1">
+                                    <template x-for="q in sb.questions" :key="'g_' + sb.subject + '_' + q.q_number">
+                                        <button type="button" @click="scrollToHsaQuestion(sb.subject, q.q_number)"
+                                                class="relative min-w-[28px] h-6 px-1 rounded text-[11px] font-mono font-semibold border transition"
+                                                :class="getHsaAnswer(sb.subject, q.q_number) ? 'bg-[#232320] text-[#FAF9F6] border-[#232320]' : 'bg-white text-[#57554F] border-[#D6D3CB]'">
+                                            <span x-text="q.q_number"></span>
+                                            <span x-show="isHsaFlagged(sb.subject, q.q_number)" class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#9A5B32]"></span>
+                                        </button>
+                                    </template>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Danh sách câu hỏi -->
+                <div id="hsa-sheet-scroll" class="flex-1 overflow-y-auto p-3 sm:p-4 space-y-5">
+                    <template x-for="sb in (getHsaCurrentSection()?.subjects || [])" :key="'sb_' + sb.subject">
+                        <div class="space-y-3">
+                            <div class="pb-1.5 border-b border-[#E6E4DE] flex items-center justify-between sticky top-0 bg-white/95 backdrop-blur py-1 z-10">
+                                <h4 class="font-display font-bold text-sm text-[#1C1B18]" x-text="sb.label + ' (' + sb.subject + ')'"></h4>
+                                <span class="badge badge-gray font-mono text-[11px]" x-text="sb.total + ' câu'"></span>
+                            </div>
+
+                            <!-- Lưu ý dấu ! cho câu điền đáp án nếu môn có câu SA -->
+                            <div x-show="sb.questions.some(q => q.q_type === 'sa')" class="p-2.5 rounded-lg bg-[#FFF8EB] border border-[#E6D0A7] text-[11px] sm:text-xs text-[#875615] flex items-start gap-2">
+                                <span class="hsa-notice-bang">!</span>
+                                <span>Câu điền đáp án: chỉ nhập <b>số nguyên</b> (vd: <code>-1</code>) hoặc <b>phân số tối giản</b> (vd: <code>-3/4</code>). Không nhập đơn vị, số thập phân hay phân số chưa tối giản.</span>
+                            </div>
+
+                            <template x-for="(q, qIdx) in sb.questions" :key="'q_' + sb.subject + '_' + q.q_number">
+                                <div>
+                                    <!-- Header chùm câu khi chuyển sang chùm mới -->
+                                    <div x-show="q.cluster_label && (qIdx === 0 || sb.questions[qIdx - 1].cluster_label !== q.cluster_label)"
+                                         class="mb-2 mt-3 px-3 py-1.5 rounded-lg bg-[#F7EFE9] border border-[#E6D5C8] flex items-center justify-between text-xs font-semibold text-[#9A5B32]">
+                                        <span x-text="q.cluster_label + ' — Đọc ngữ liệu tương ứng trong đề PDF'"></span>
+                                    </div>
+
+                                    <div :data-hsa-qid="sb.subject + '-' + q.q_number"
+                                         class="p-3 rounded-xl border space-y-2"
+                                         :class="q.cluster_label ? 'bg-[#FBFAF8] border-[#E6D5C8]' : 'bg-slate-50 border-slate-200'">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <div class="flex items-center gap-1.5">
+                                                <span class="text-xs sm:text-sm font-bold text-[#1C1B18]" x-text="'Câu ' + q.q_number"></span>
+                                                <span class="badge badge-gray text-[10px]" x-text="q.q_type === 'sa' ? 'Điền đáp án' : 'TN'"></span>
+                                            </div>
+                                            <button type="button" @click="toggleHsaFlag(sb.subject, q.q_number)"
+                                                    :class="isHsaFlagged(sb.subject, q.q_number) ? 'bg-[#F7EFE9] text-[#9A5B32] border-[#9A5B32]' : 'bg-white text-[#6F6C63] border-[#D6D3CB]'"
+                                                    class="px-2 py-0.5 rounded border text-[11px] font-semibold">Xem lại</button>
+                                        </div>
+
+                                        <template x-if="q.q_type === 'mc'">
+                                            <div class="grid grid-cols-4 gap-2">
+                                                <template x-for="opt in ['A','B','C','D']" :key="opt">
+                                                    <button type="button" @click="setHsaAnswer(sb.subject, q.q_number, opt)"
+                                                            :class="getHsaAnswer(sb.subject, q.q_number) === opt ? 'selected' : ''"
+                                                            class="ans-btn py-2 text-sm" x-text="opt"></button>
+                                                </template>
+                                            </div>
+                                        </template>
+
+                                        <template x-if="q.q_type === 'sa'">
+                                            <div class="space-y-1">
+                                                <div class="flex items-center gap-2">
+                                                    <button type="button" @click="toggleHsaSaMinus(sb.subject, q.q_number)" class="btn-secondary px-3 py-1.5 text-sm font-mono font-bold" title="Đảo dấu âm">−</button>
+                                                    <input type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+                                                           :value="getHsaAnswer(sb.subject, q.q_number)"
+                                                           @input="setHsaAnswer(sb.subject, q.q_number, $event.target.value)"
+                                                           placeholder="vd: -1 hoặc -3/4"
+                                                           class="form-input text-sm py-1.5 bg-white font-mono flex-1">
+                                                </div>
+                                                <div x-show="getHsaAnswer(sb.subject, q.q_number) && checkHsaSaHint(getHsaAnswer(sb.subject, q.q_number))"
+                                                     class="text-[11px] text-[#8C2D26] font-medium flex items-center gap-1">
+                                                    <span class="hsa-notice-bang" style="width:14px;height:14px;font-size:10px;background:#C2453B">!</span>
+                                                    <span x-text="checkHsaSaHint(getHsaAnswer(sb.subject, q.q_number))"></span>
+                                                </div>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+                </div>
+
+                <!-- Footer nộp phần hiện tại -->
+                <div class="p-3 sm:p-4 border-t border-[#E6E4DE] bg-white flex items-center justify-between gap-3 flex-shrink-0" style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom))">
+                    <span class="text-xs text-[#6F6C63]" x-text="'Còn ' + Math.max(0, getHsaSectionProgress().total - getHsaSectionProgress().answered) + ' câu trống'"></span>
+                    <button type="button" @click="submitHsaSection(false)" :disabled="hsaSubmitting" class="btn-primary py-2.5 px-5 text-xs sm:text-sm font-bold disabled:opacity-60">
+                        <span x-text="hsaSubmitting ? 'Đang nộp...' : (isLastHsaSection() ? 'Nộp bài & Xem kết quả' : 'Nộp phần này → Phần tiếp')"></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ══════════════════════════ MODAL: UPLOAD FILE ĐÁP ÁN & GIẢI THÍCH (.TXT/.TEX) ══════════════════════════ -->
+    <div x-show="uploadAnsModalOpen" x-cloak class="modal-overlay p-0 sm:p-3" style="z-index:62" @keydown.escape.window="uploadAnsModalOpen=false">
+        <div class="modal-box max-w-6xl w-full h-full sm:h-[92vh] sm:rounded-2xl flex flex-col overflow-hidden my-auto">
+            <div class="modal-header flex-shrink-0">
+                <div class="min-w-0 pr-2">
+                    <h3 class="modal-title truncate" x-text="'Nạp đáp án & giải thích — ' + uploadAnsCtx.title"></h3>
+                    <p class="text-xs text-[#6F6C63] mt-0.5">File văn bản thuần <code>.txt</code> hoặc <code>.tex</code> (UTF-8). Dữ liệu chỉ lưu khi không có lỗi và bạn bấm Xác nhận.</p>
+                </div>
+                <button @click="uploadAnsModalOpen=false" class="btn-ghost flex-shrink-0"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+            </div>
+
+            <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 overflow-hidden">
+                <!-- Cột trái: Kéo thả file + Lỗi / Cảnh báo + Xem trước -->
+                <div class="lg:col-span-7 flex flex-col min-h-0 overflow-y-auto p-4 space-y-4 border-b lg:border-b-0 lg:border-r border-[#E6E4DE]">
+                    <!-- Dropzone -->
+                    <div class="hsa-dropzone p-5 text-center space-y-2"
+                         :class="uploadAnsDragOver ? 'dragover' : ''"
+                         @dragover.prevent="uploadAnsDragOver=true"
+                         @dragleave.prevent="uploadAnsDragOver=false"
+                         @drop.prevent="handleUploadAnsDrop($event)">
+                        <div class="text-sm font-semibold text-[#1C1B18]">Kéo thả file <code>.txt</code> / <code>.tex</code> vào đây</div>
+                        <div class="text-xs text-[#6F6C63]" x-text="uploadAnsFilename ? ('Đã chọn: ' + uploadAnsFilename) : 'Hoặc chọn từ máy tính (mã hóa UTF-8)'"></div>
+                        <div class="pt-1 flex justify-center gap-2">
+                            <label class="btn-primary py-1.5 px-4 text-xs cursor-pointer">
+                                Chọn file từ máy
+                                <input type="file" accept=".txt,.tex,text/plain" class="hidden" @change="handleUploadAnsFile($event)">
+                            </label>
+                            <button type="button" x-show="uploadAnsText" @click="previewUploadedAnswers()" class="btn-secondary py-1.5 px-3 text-xs">Kiểm tra lại</button>
+                        </div>
+                    </div>
+
+                    <!-- Hoặc dán nhanh nội dung -->
+                    <details class="rounded-xl border border-[#E6E4DE] bg-[#FBFAF8] px-3 py-2">
+                        <summary class="text-xs font-semibold text-[#393832] cursor-pointer">Hoặc dán trực tiếp nội dung văn bản để kiểm tra nhanh</summary>
+                        <div class="mt-2 space-y-2">
+                            <textarea rows="6" x-model="uploadAnsText" placeholder="Dán nội dung file đáp án ở đây..." class="form-input text-xs font-mono bg-white"></textarea>
+                            <button type="button" @click="previewUploadedAnswers()" class="btn-secondary text-xs py-1.5 px-3">Phân tích & Xem trước</button>
+                        </div>
+                    </details>
+
+                    <template x-if="uploadAnsLoading">
+                        <div class="py-6 flex justify-center"><div class="spinner"></div></div>
+                    </template>
+
+                    <!-- Kết quả kiểm tra -->
+                    <template x-if="uploadAnsPreview && !uploadAnsLoading">
+                        <div class="space-y-3">
+                            <!-- Summary chips -->
+                            <div class="flex flex-wrap gap-1.5 text-xs">
+                                <span class="badge badge-blue" x-text="'Đã đọc: ' + uploadAnsPreview.summary.parsed_count + ' câu'"></span>
+                                <span class="badge badge-green" x-text="'Mới: ' + uploadAnsPreview.summary.new_count"></span>
+                                <span class="badge badge-amber" x-text="'Đổi đáp án: ' + uploadAnsPreview.summary.changed_answer_count"></span>
+                                <span class="badge badge-gray" x-text="'Đổi giải thích: ' + uploadAnsPreview.summary.changed_explanation_count"></span>
+                                <span class="badge" :class="getUploadAllErrors().length > 0 ? 'badge-red' : 'badge-green'"
+                                      x-text="getUploadAllErrors().length > 0 ? (getUploadAllErrors().length + ' lỗi — chặn lưu') : 'Không có lỗi'"></span>
+                                <span x-show="uploadAnsPreview.warnings.length > 0" class="badge badge-amber" x-text="uploadAnsPreview.warnings.length + ' cảnh báo'"></span>
+                            </div>
+
+                            <!-- Lỗi chặn lưu -->
+                            <div x-show="getUploadAllErrors().length > 0" class="p-3 rounded-xl bg-[#FBEDEC] border border-[#E7BCB8] space-y-1.5">
+                                <div class="text-xs font-bold text-[#8C2D26]">Lỗi cần sửa trước khi lưu (chưa lưu bất kỳ câu nào):</div>
+                                <template x-for="(err, ei) in getUploadAllErrors()" :key="'ue_' + ei">
+                                    <div class="text-xs text-[#8C2D26] bg-white/80 rounded-lg p-2 border border-[#E7BCB8]/60">
+                                        <b class="font-mono" x-text="(err.line ? ('Dòng ' + err.line) : 'File') + ' · ' + (err.subject || '—') + (err.q_number ? (' Câu ' + err.q_number) : '')"></b>:
+                                        <span x-text="err.message"></span>
+                                        <div x-show="err.hint" class="text-[11px] text-[#6F6C63] mt-0.5">Cách sửa: <span x-text="err.hint"></span></div>
+                                    </div>
+                                </template>
+                            </div>
+
+                            <!-- Cảnh báo -->
+                            <div x-show="uploadAnsPreview.warnings.length > 0" class="p-3 rounded-xl bg-[#FFF8EB] border border-[#E6D0A7] space-y-1 max-h-36 overflow-y-auto">
+                                <div class="text-xs font-bold text-[#875615]">Cảnh báo (vẫn cho phép lưu):</div>
+                                <template x-for="(w, wi) in uploadAnsPreview.warnings" :key="'uw_' + wi">
+                                    <div class="text-xs text-[#875615]">
+                                        <span class="font-mono" x-show="w.line" x-text="'Dòng ' + w.line + ' · '"></span>
+                                        <span x-text="w.message"></span>
+                                    </div>
+                                </template>
+                            </div>
+
+                            <!-- Tùy chọn chấm lại nếu đổi đáp án -->
+                            <div x-show="uploadAnsPreview.summary.changed_answer_count > 0 && uploadAnsPreview.existing_submissions_count > 0"
+                                 class="p-3 rounded-xl bg-[#F7EFE9] border border-[#E6D5C8] flex items-start gap-2.5 text-xs text-[#393832]">
+                                <input type="checkbox" id="chk-regrade" x-model="uploadAnsRegrade" class="mt-0.5 rounded border-[#9A5B32]">
+                                <label for="chk-regrade" class="cursor-pointer">
+                                    File này làm thay đổi đáp án của <b x-text="uploadAnsPreview.summary.changed_answer_count"></b> câu.
+                                    <b>Chấm lại <span x-text="uploadAnsPreview.existing_submissions_count"></span> bài đã nộp?</b>
+                                </label>
+                            </div>
+
+                            <!-- Xem trước từng câu đã render -->
+                            <div class="space-y-2">
+                                <div class="text-xs font-bold uppercase tracking-wide text-[#57554F]">Xem trước (đã render KaTeX + Hóa học + Ảnh)</div>
+                                <template x-for="it in uploadAnsPreview.items" :key="'pv_' + it.subject + '_' + it.q_number + '_' + it.q_type">
+                                    <div class="p-3 rounded-xl border border-[#E6E4DE] bg-white space-y-1.5 text-xs">
+                                        <div class="flex flex-wrap items-center justify-between gap-2">
+                                            <div class="flex items-center gap-1.5">
+                                                <span class="font-bold text-[#1C1B18]" x-text="(it.subject !== 'GENERAL' ? (it.subject + ' · ') : '') + 'Câu ' + it.q_number"></span>
+                                                <span class="badge badge-gray text-[10px]" x-text="it.q_type === 'sa' ? 'Điền' : 'TN'"></span>
+                                                <span class="font-mono font-bold text-[#9A5B32]" x-text="'Đáp án: ' + it.new_answer"></span>
+                                                <span x-show="it.old_answer && it.old_answer !== it.new_answer" class="text-[11px] text-[#6F6C63]" x-text="'(cũ: ' + it.old_answer + ')'"></span>
+                                            </div>
+                                            <span class="badge text-[10px]"
+                                                  :class="it.status==='new' ? 'badge-green' : (it.status==='changed_answer' ? 'badge-red' : (it.status==='changed_explanation' ? 'badge-amber' : 'badge-gray'))"
+                                                  x-text="it.status==='new' ? 'Mới' : (it.status==='changed_answer' ? 'Đổi đáp án' : (it.status==='changed_explanation' ? 'Đổi giải thích' : 'Không đổi'))"></span>
+                                        </div>
+                                        <div class="p-2 rounded-lg bg-[#FBFAF8] border border-[#E6E4DE] exp-rich-body"
+                                             x-html="window.renderExplanationHtml(it.new_explanation)"></div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+
+                <!-- Cột phải: Hướng dẫn & File mẫu -->
+                <div class="lg:col-span-5 bg-[#FBFAF8] p-4 overflow-y-auto space-y-3 text-xs">
+                    <h4 class="font-display font-bold text-sm text-[#1C1B18]">Hướng dẫn gõ file đáp án</h4>
+                    <div class="space-y-1.5 text-[#393832]">
+                        <div>• <code>@@MON TOAN</code> — bắt buộc với đề HSA (<code>TOAN, VAN, LI, HOA, SINH, SU, DIA, ANH</code>).</div>
+                        <div>• <code>@@CAU 12</code> — số câu khớp với cấu hình đề trong môn đó.</div>
+                        <div>• <code>@@DAPAN B</code> — TN: A/B/C/D; Điền HSA: số nguyên (<code>-1</code>) hoặc phân số tối giản (<code>-3/4</code>), không đơn vị.</div>
+                        <div>• <code>@@GIAITHICH</code> — mọi dòng bên dưới đến lệnh <code>@@</code> tiếp theo.</div>
+                        <div>• Công thức: <code>$...$</code> (trong dòng), <code>$$...$$</code> (riêng dòng), <code>\$</code> (dấu đô la thường).</div>
+                        <div>• Hóa học (mhchem): <code>\ce{Fe + 2HCl -> FeCl2 + H2 ^}</code>.</div>
+                        <div>• Chèn ảnh (tùy chọn): <code>![mô tả](https://...)</code>.</div>
+                        <div>• Ghi chú ngoài phần giải thích: bắt đầu dòng bằng <code>//</code>.</div>
+                    </div>
+
+                    <div class="pt-2 space-y-1.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-bold text-[#1C1B18]">File mẫu</span>
+                            <div class="flex gap-1.5">
+                                <button type="button" @click="copyUploadSample()" class="btn-secondary text-[11px] py-1 px-2.5 bg-white">Sao chép</button>
+                                <button type="button" @click="downloadUploadSample()" class="btn-secondary text-[11px] py-1 px-2.5 bg-white">Tải về (.txt)</button>
+                            </div>
+                        </div>
+                        <pre class="p-3 rounded-xl bg-white border border-[#E6E4DE] font-mono text-[11px] leading-relaxed overflow-x-auto whitespace-pre" x-text="uploadAnsSample"></pre>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer flex-shrink-0">
+                <button type="button" @click="uploadAnsModalOpen=false" class="btn-secondary">Đóng</button>
+                <button type="button" @click="commitUploadedAnswers()"
+                        :disabled="!uploadAnsPreview || getUploadAllErrors().length > 0 || uploadAnsCommitting"
+                        class="btn-primary disabled:opacity-50 disabled:cursor-not-allowed">
+                    <span x-text="uploadAnsCommitting ? 'Đang lưu...' : 'Xác nhận lưu'"></span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ══════════════════════════ MODAL: SỬA ĐÁP ÁN & GIẢI THÍCH TỪNG CÂU (CÓ XEM TRƯỚC KATEX) ══════════════════════════ -->
+    <div x-show="qEditorOpen" x-cloak class="modal-overlay p-0 sm:p-3" style="z-index:62" @keydown.escape.window="qEditorOpen=false">
+        <div class="modal-box max-w-5xl w-full h-full sm:h-[90vh] sm:rounded-2xl flex flex-col overflow-hidden my-auto">
+            <div class="modal-header flex-shrink-0">
+                <div class="min-w-0 pr-2">
+                    <h3 class="modal-title truncate" x-text="'Sửa từng câu — ' + qEditorCtx.title"></h3>
+                    <p class="text-xs text-[#6F6C63] mt-0.5">Hỗ trợ KaTeX ($...$, $$...$$), hóa học \ce{...} và URL ảnh ![mô tả](https://...).</p>
+                </div>
+                <button @click="qEditorOpen=false" class="btn-ghost flex-shrink-0"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+            </div>
+            <div class="px-4 py-2.5 bg-[#FBFAF8] border-b border-[#E6E4DE] flex flex-wrap items-center gap-2 flex-shrink-0">
+                <select x-show="qEditorIsHsa" x-model="qEditorSubjectFilter" class="form-input text-xs py-1.5 w-36 bg-white">
+                    <option value="ALL">Tất cả môn</option>
+                    <template x-for="s in ['TOAN','VAN','LI','HOA','SINH','SU','DIA','ANH']" :key="s"><option :value="s" x-text="s"></option></template>
+                </select>
+                <input type="text" x-model="qEditorSearch" placeholder="Tìm số câu..." class="form-input text-xs py-1.5 w-32 bg-white">
+                <label class="inline-flex items-center gap-1.5 text-xs text-[#393832] cursor-pointer">
+                    <input type="checkbox" x-model="qEditorOnlyMissing" class="rounded border-[#D6D3CB]">
+                    <span>Chỉ câu chưa có giải thích</span>
+                </label>
+                <span class="ml-auto text-xs text-[#6F6C63] font-mono" x-text="filteredQEditorItems().length + ' câu'"></span>
+            </div>
+            <div class="flex-1 overflow-y-auto p-4 space-y-4">
+                <template x-if="qEditorLoading"><div class="py-10 flex justify-center"><div class="spinner"></div></div></template>
+                <template x-for="q in filteredQEditorItems()" :key="'qe_' + q.subject + '_' + q.q_number + '_' + q.q_type">
+                    <div class="p-3.5 rounded-xl border border-[#E6E4DE] bg-white space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span class="font-bold text-sm text-[#1C1B18]" x-text="(q.subject !== 'GENERAL' ? (q.subject + ' · ') : '') + 'Câu ' + q.q_number"></span>
+                                <span class="badge badge-gray text-[11px]" x-text="q.q_type === 'sa' ? 'Điền đáp án' : 'Trắc nghiệm'"></span>
+                                <span x-show="q.cluster_label" class="badge badge-blue text-[11px]" x-text="q.cluster_label"></span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <label class="text-xs font-semibold text-[#57554F]">Đáp án:</label>
+                                <template x-if="q.q_type === 'mc'">
+                                    <select x-model="q.correct_answer" class="form-input text-xs py-1 px-2 w-20 font-bold bg-white">
+                                        <option value="">--</option><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option>
+                                    </select>
+                                </template>
+                                <template x-if="q.q_type !== 'mc'">
+                                    <input type="text" x-model="q.correct_answer" placeholder="vd: -3/4" class="form-input text-xs py-1 px-2 w-28 font-mono bg-white">
+                                </template>
+                                <button type="button" @click="saveSingleQuestion(q)" class="btn-primary text-xs py-1.5 px-3">Lưu câu</button>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div class="space-y-1">
+                                <div class="text-[11px] font-semibold text-[#57554F]">Lời giải (LaTeX / mhchem / ảnh ![mô tả](https://...))</div>
+                                <textarea rows="4" x-model="q.explanation" placeholder="Nhập lời giải..." class="form-input text-xs font-mono bg-[#FBFAF8]"></textarea>
+                            </div>
+                            <div class="space-y-1">
+                                <div class="text-[11px] font-semibold text-[#57554F]">Xem trước trực tiếp</div>
+                                <div class="min-h-[96px] p-2.5 rounded-lg border border-[#E6E4DE] bg-[#FBFAF8] text-xs exp-rich-body"
+                                     x-html="window.renderExplanationHtml(q.explanation)"></div>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+            </div>
+            <div class="modal-footer flex-shrink-0">
+                <button type="button" @click="qEditorOpen=false" class="btn-secondary">Đóng</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ══════════════════════════ MODAL: XEM ẢNH PHÓNG TO (LIGHTBOX) ══════════════════════════ -->
+    <div x-show="lightboxImgUrl" x-cloak @click="lightboxImgUrl=''" @keydown.escape.window="lightboxImgUrl=''" class="fixed inset-0 z-[80] flex items-center justify-center p-4" style="background:rgba(15,23,42,0.85)">
+        <img :src="lightboxImgUrl" alt="Ảnh minh họa" class="max-w-full max-h-[90vh] rounded-xl shadow-2xl bg-white" @click.stop>
+        <button type="button" @click="lightboxImgUrl=''" class="absolute top-4 right-4 bg-white/90 text-[#1C1B18] rounded-full w-9 h-9 font-bold shadow">✕</button>
+    </div>
+
     <!-- ══════════════════════════ TOAST THÔNG BÁO ══════════════════════════ -->
     <div class="fixed bottom-4 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-5 z-[90] flex flex-col gap-2 w-[calc(100%-2rem)] max-w-sm pointer-events-none" aria-live="polite">
         <template x-for="t in toasts" :key="t.id">
@@ -4242,6 +5264,51 @@
                 tuitionSettingsForm: { default_fee_per_session: '0', bank_id: 'TPB', account_no: '', account_name: '', memo_template: 'CK HP HSA T{thang}', reminder_template: '', show_tuition_to_students_bool: true },
                 // Video/tài liệu lazy load (H)
                 loadedFrames: {},
+
+                // HSA, Upload đáp án, Sửa từng câu, Câu hỏi bài học
+                detailOnlyWrong: false,
+                lightboxImgUrl: '',
+                hsaLobbyOpen: false,
+                hsaLobbyExam: null,
+                hsaLobbyMode: 'full',
+                hsaLobbyThirdPart: 'science',
+                hsaSelectedSciences: [],
+                hsaPendingSession: null,
+                hsaRoomOpen: false,
+                hsaSession: null,
+                hsaRemainingSec: 0,
+                hsaTimerInterval: null,
+                hsaSaveTimer: null,
+                hsaSaveStatus: '',
+                hsaDeadlineMs: null,
+                hsaWarnedMilestones: {},
+                hsaMobilePdfCollapsed: false,
+                hsaSubmitting: false,
+                uploadAnsModalOpen: false,
+                uploadAnsCtx: { ownerType: '', ownerId: null, title: '', isHsa: false },
+                uploadAnsFilename: '',
+                uploadAnsText: '',
+                uploadAnsSample: '',
+                uploadAnsDragOver: false,
+                uploadAnsLoading: false,
+                uploadAnsPreview: null,
+                uploadAnsClientErrors: [],
+                uploadAnsRegrade: true,
+                uploadAnsCommitting: false,
+                qEditorOpen: false,
+                qEditorCtx: { ownerType: '', ownerId: null, title: '' },
+                qEditorIsHsa: false,
+                qEditorItems: [],
+                qEditorLoading: false,
+                qEditorSubjectFilter: 'ALL',
+                qEditorSearch: '',
+                qEditorOnlyMissing: false,
+                qEditorSubCount: 0,
+                lessonQuizData: null,
+                lessonQuizLoading: false,
+                lessonQuizAnswers: {},
+                lessonQuizChecked: {},
+                lessonQuizSubmitting: false,
 
                 // Đổi mật khẩu
                 changePwModalOpen: false,
@@ -4487,13 +5554,17 @@
                             this.renderMath();
                         }
                     });
+                    window.addEventListener('open-img-lightbox', (ev) => {
+                        if (ev && ev.detail) this.lightboxImgUrl = ev.detail;
+                    });
                     // Khóa cuộn nền khi có modal mở
                     this.$watch(() => (
                         this.lessonModalOpen || this.formulaModalOpen || this.assignmentModalOpen || this.examModalOpen ||
                         this.studentWorkModalOpen || this.viewSubmissionsOpen || this.statsModalOpen ||
                         this.submissionDetailOpen || this.vietqrModalOpen || this.changePwModalOpen ||
                         this.accountModalOpen || this.tempPwModal.open || this.confirmState.open ||
-                        this.submitResultModal.open
+                        this.submitResultModal.open || this.hsaLobbyOpen || this.hsaRoomOpen ||
+                        this.uploadAnsModalOpen || this.qEditorOpen || !!this.lightboxImgUrl
                     ), (anyOpen) => {
                         document.body.style.overflow = anyOpen ? 'hidden' : '';
                     });
@@ -4693,6 +5764,25 @@
                         await Promise.all(tasks);
                         if (this.role !== 'teacher') this.calculateDashboardStats();
                         this.renderMath();
+                        // Tự khôi phục phiên thi HSA đang làm dở nếu người dùng tải lại trang (F5)
+                        if (this.role === 'student') {
+                            const hsaExams = (this.exams || []).filter(e => e.exam_mode === 'hsa');
+                            for (const hex of hsaExams) {
+                                try {
+                                    const sRes = await this.api(`/api/exams/${hex.id}/hsa/session`, { silentError: true });
+                                    if (sRes.ok) {
+                                        const sData = await sRes.json();
+                                        if (sData.session && sData.session.status === 'in_progress') {
+                                            if (sData.server_time_ms) syncClockOffset(new Date(sData.server_time_ms).toISOString());
+                                            this.hsaLobbyExam = hex;
+                                            this.enterHsaRoom(sData.session);
+                                            this.toast('Đã khôi phục bài thi HSA đang làm dở', 'info');
+                                            break;
+                                        }
+                                    }
+                                } catch (e) {}
+                            }
+                        }
                     } finally {
                         this.isLoadingContent = false;
                     }
@@ -5064,6 +6154,9 @@
                         } catch (e) {}
                     }
                     this.markLessonLoadedFrame();
+                    if (this.lessonSubTab === 'quiz' && lesson?.id) {
+                        this.fetchLessonQuiz(lesson.id);
+                    }
                     if (window.innerWidth < 1024) {
                         this.mobileLessonView = 'detail';
                     }
@@ -5080,6 +6173,9 @@
                     this.pauseAllVideos();
                     this.lessonSubTab = tab;
                     this.markLessonLoadedFrame();
+                    if (tab === 'quiz' && this.activeLesson?.id) {
+                        this.fetchLessonQuiz(this.activeLesson.id);
+                    }
                 },
                 markLessonLoadedFrame() {
                     if (!this.activeLesson) return;
@@ -5200,7 +6296,10 @@
                         video_id: '',
                         document_url: '',
                         documents: [{ name: 'Tài liệu lý thuyết', url: '' }],
-                        description: ''
+                        description: '',
+                        reveal_policy: 'after_submit',
+                        mc_count: 0,
+                        sa_count: 0
                     };
                     this.lessonModalOpen = true;
                 },
@@ -5238,7 +6337,10 @@
                         video_id: l.exercise_video_id || '',
                         document_url: l.document_url || '',
                         documents: docs,
-                        description: l.description || ''
+                        description: l.description || '',
+                        reveal_policy: l.reveal_policy || 'after_submit',
+                        mc_count: l.mc_count || 0,
+                        sa_count: l.sa_count || 0
                     };
                     this.lessonModalOpen = true;
                 },
@@ -5266,7 +6368,10 @@
                         video_id: ex_v_id || '',
                         document_url: firstDocUrl,
                         documents_json: JSON.stringify(validDocs),
-                        description: this.lessonForm.description || ''
+                        description: this.lessonForm.description || '',
+                        reveal_policy: this.lessonForm.reveal_policy || 'after_submit',
+                        mc_count: Math.max(0, Number(this.lessonForm.mc_count) || 0),
+                        sa_count: Math.max(0, Number(this.lessonForm.sa_count) || 0)
                     };
                     let url = this.isEditingLesson ? '/api/lessons/' + this.editingLessonId : '/api/lessons';
                     let method = this.isEditingLesson ? 'PUT' : 'POST';
@@ -5733,7 +6838,7 @@
                     this.editingAssignmentId = null;
                     this.editingQuestionTitleKey = null;
                     this.assignmentForm = {
-                        title: '', content: '', pdf_url: '', due_date: '',
+                        title: '', content: '', pdf_url: '', due_date: '', reveal_policy: 'after_submit',
                         mc_count: 12, tf_count: 0, sa_count: 0,
                         mc_score_per_q: 0.25, tf_score_1: 0.10, tf_score_2: 0.25, tf_score_3: 0.50, tf_score_4: 1.00, sa_score_per_q: 0.50,
                         answer_key: { mc: {}, tf: {}, sa: {} },
@@ -5753,6 +6858,7 @@
                     try { parsedTitles = JSON.parse(a.question_titles || '{}'); } catch (e) {}
                     this.assignmentForm = {
                         title: a.title, content: a.content, pdf_url: a.pdf_url || '', due_date: a.due_date || '',
+                        reveal_policy: a.reveal_policy || 'after_submit',
                         mc_count: a.mc_count || 0, tf_count: a.tf_count || 0, sa_count: a.sa_count || 0,
                         mc_score_per_q: a.mc_score_per_q || 0.25, tf_score_1: a.tf_score_1 || 0.10, tf_score_2: a.tf_score_2 || 0.25,
                         tf_score_3: a.tf_score_3 || 0.50, tf_score_4: a.tf_score_4 || 1.00, sa_score_per_q: a.sa_score_per_q || 0.50,
@@ -5864,11 +6970,16 @@
                     this.editingQuestionTitleKey = null;
                     this.examForm = {
                         title: '', pdf_url: '', content: '', open_time: '', due_date: '', duration_minutes: 60,
+                        exam_mode: 'standard',
+                        hsa_config: this.defaultHsaFormConfig(),
+                        hsa_sa_text: {},
+                        hsa_cluster_text: {},
                         mc_count: 10, tf_count: 0, sa_count: 0,
                         mc_score_per_q: 0.25, tf_score_1: 0.10, tf_score_2: 0.25, tf_score_3: 0.50, tf_score_4: 1.00, sa_score_per_q: 0.50,
                         answer_key: { mc: {}, tf: {}, sa: {} },
                         question_titles: { mc: {}, tf: {}, sa: {} }
                     };
+                    this.syncHsaTextFromConfig();
                     this.updateAnswerKeyFields(this.examForm);
                     this.examModalOpen = true;
                 },
@@ -5881,25 +6992,42 @@
                     try { parsedKey = JSON.parse(ex.answer_key || '{}'); } catch (e) {}
                     let parsedTitles = { mc: {}, tf: {}, sa: {} };
                     try { parsedTitles = JSON.parse(ex.question_titles || '{}'); } catch (e) {}
+                    let hsaCfg = this.defaultHsaFormConfig();
+                    try {
+                        const raw = typeof ex.hsa_config === 'string' ? JSON.parse(ex.hsa_config || '{}') : (ex.hsa_config || {});
+                        if (raw && raw.subjects) hsaCfg = { ...hsaCfg, ...raw, pdf_urls: { ...hsaCfg.pdf_urls, ...(raw.pdf_urls || {}) }, durations: { ...hsaCfg.durations, ...(raw.durations || {}) }, subjects: { ...hsaCfg.subjects, ...raw.subjects } };
+                    } catch (e) {}
                     this.examForm = {
                         title: ex.title, pdf_url: ex.pdf_url || '', content: ex.content || '', open_time: ex.open_time || '', due_date: ex.due_date || '', duration_minutes: ex.duration_minutes || 60,
+                        exam_mode: ex.exam_mode || 'standard',
+                        hsa_config: hsaCfg,
+                        hsa_sa_text: {},
+                        hsa_cluster_text: {},
                         mc_count: ex.mc_count || 0, tf_count: ex.tf_count || 0, sa_count: ex.sa_count || 0,
                         mc_score_per_q: ex.mc_score_per_q || 0.25, tf_score_1: ex.tf_score_1 || 0.10, tf_score_2: ex.tf_score_2 || 0.25,
                         tf_score_3: ex.tf_score_3 || 0.50, tf_score_4: ex.tf_score_4 || 1.00, sa_score_per_q: ex.sa_score_per_q || 0.50,
                         answer_key: parsedKey,
                         question_titles: parsedTitles
                     };
+                    this.syncHsaTextFromConfig();
                     this.updateAnswerKeyFields(this.examForm);
                     this.examModalOpen = true;
                 },
 
                 async saveExam() {
                     if (!this.examForm.title) { this.toast('Bạn chưa nhập tiêu đề đề kiểm tra', 'error'); return; }
+                    if (this.examForm.exam_mode === 'hsa') {
+                        this.syncHsaConfigFromText();
+                    }
                     let payload = {
                         ...this.examForm,
+                        exam_mode: this.examForm.exam_mode || 'standard',
+                        hsa_config: JSON.stringify(this.examForm.hsa_config || {}),
                         answer_key: JSON.stringify(this.examForm.answer_key),
                         question_titles: JSON.stringify(this.examForm.question_titles || { mc: {}, tf: {}, sa: {} })
                     };
+                    delete payload.hsa_sa_text;
+                    delete payload.hsa_cluster_text;
                     let url = this.isEditingExam ? '/api/exams/' + this.editingExamId : '/api/exams';
                     let method = this.isEditingExam ? 'PUT' : 'POST';
                     let res = await this.api(url, { method, body: payload });
@@ -6218,6 +7346,7 @@
 
                 async openSubmissionDetail(sub) {
                     let isExam = (this.statsModalOpen ? this.statsType : this.workType) === 'exam';
+                    this.detailOnlyWrong = false;
                     this.submissionDetail = null;
                     this.submissionDetailOpen = true;
                     this.submissionDetailLoading = true;
@@ -6881,6 +8010,630 @@
                         case 'Vắng phép': return 'badge badge-amber';
                         case 'Vắng không phép': return 'badge badge-red';
                         default: return 'badge badge-gray';
+                    }
+                },
+
+                // ── HSA CONFIG HELPERS ──
+                hsaSubjectLabel(code) {
+                    const map = { TOAN: 'Toán', VAN: 'Ngữ văn', LI: 'Vật lí', HOA: 'Hóa học', SINH: 'Sinh học', SU: 'Lịch sử', DIA: 'Địa lí', ANH: 'Tiếng Anh' };
+                    return map[code] || code;
+                },
+                defaultHsaFormConfig() {
+                    return {
+                        allowed_parts: ['quant', 'qual', 'science', 'english'],
+                        allow_full_mock: true,
+                        science_17_order: ['LI', 'HOA', 'SINH', 'SU', 'DIA'],
+                        pdf_urls: { quant: '', qual: '', science: '', english: '' },
+                        durations: { quant: 75, qual: 60, science: 60, english: 60 },
+                        subjects: {
+                            TOAN: { mc_count: 35, sa_count: 15, sa_numbers: Array.from({ length: 15 }, (_, i) => 36 + i), clusters: [] },
+                            VAN: {
+                                mc_count: 50, sa_count: 0, sa_numbers: [],
+                                clusters: [
+                                    { label: 'Chùm 1', start: 26, end: 30 },
+                                    { label: 'Chùm 2', start: 31, end: 35 },
+                                    { label: 'Chùm 3', start: 36, end: 40 },
+                                    { label: 'Chùm 4', start: 41, end: 45 },
+                                    { label: 'Chùm 5', start: 46, end: 50 },
+                                ]
+                            },
+                            ANH: {
+                                mc_count: 50, sa_count: 0, sa_numbers: [],
+                                clusters: [
+                                    { label: 'Chùm 1', start: 36, end: 40 },
+                                    { label: 'Chùm 2', start: 41, end: 45 },
+                                    { label: 'Chùm 3', start: 46, end: 50 },
+                                ]
+                            },
+                            LI: { mc_count: 16, sa_count: 1, sa_numbers: [17], clusters: [{ label: 'Chùm 1', start: 12, end: 14 }] },
+                            HOA: { mc_count: 16, sa_count: 1, sa_numbers: [17], clusters: [{ label: 'Chùm 1', start: 12, end: 14 }] },
+                            SINH: { mc_count: 16, sa_count: 1, sa_numbers: [17], clusters: [{ label: 'Chùm 1', start: 12, end: 14 }] },
+                            SU: { mc_count: 17, sa_count: 0, sa_numbers: [], clusters: [{ label: 'Chùm 1', start: 12, end: 14 }] },
+                            DIA: { mc_count: 17, sa_count: 0, sa_numbers: [], clusters: [{ label: 'Chùm 1', start: 12, end: 14 }] },
+                        }
+                    };
+                },
+                ensureHsaFormConfig() {
+                    if (!this.examForm.hsa_config || !this.examForm.hsa_config.subjects) {
+                        this.examForm.hsa_config = this.defaultHsaFormConfig();
+                    }
+                    if (!this.examForm.hsa_sa_text) this.examForm.hsa_sa_text = {};
+                    if (!this.examForm.hsa_cluster_text) this.examForm.hsa_cluster_text = {};
+                    this.syncHsaTextFromConfig();
+                },
+                applyStandardHsaPreset() {
+                    this.examForm.hsa_config = this.defaultHsaFormConfig();
+                    this.syncHsaTextFromConfig();
+                    this.toast('Đã đặt lại cấu trúc chuẩn HSA 2027', 'success');
+                },
+                syncHsaTextFromConfig() {
+                    const cfg = this.examForm.hsa_config || this.defaultHsaFormConfig();
+                    const saText = {};
+                    const clText = {};
+                    ['TOAN', 'VAN', 'LI', 'HOA', 'SINH', 'SU', 'DIA', 'ANH'].forEach(s => {
+                        const sc = cfg.subjects?.[s] || {};
+                        saText[s] = (sc.sa_numbers || []).join(', ');
+                        clText[s] = (sc.clusters || []).map(c => `${c.start}-${c.end}`).join(', ');
+                    });
+                    this.examForm.hsa_sa_text = saText;
+                    this.examForm.hsa_cluster_text = clText;
+                },
+                parseNumberRanges(raw) {
+                    const out = [];
+                    String(raw || '').split(',').forEach(part => {
+                        const p = part.trim();
+                        if (!p) return;
+                        const m = p.match(/^(\d+)\s*-\s*(\d+)$/);
+                        if (m) {
+                            const a = Number(m[1]), b = Number(m[2]);
+                            for (let k = Math.min(a, b); k <= Math.max(a, b); k++) if (!out.includes(k)) out.push(k);
+                        } else if (/^\d+$/.test(p)) {
+                            const v = Number(p);
+                            if (!out.includes(v)) out.push(v);
+                        }
+                    });
+                    return out.sort((a, b) => a - b);
+                },
+                syncHsaConfigFromText() {
+                    const cfg = this.examForm.hsa_config;
+                    if (!cfg || !cfg.subjects) return;
+                    ['TOAN', 'VAN', 'LI', 'HOA', 'SINH', 'SU', 'DIA', 'ANH'].forEach(s => {
+                        const sc = cfg.subjects[s];
+                        if (!sc) return;
+                        sc.mc_count = Math.max(0, Number(sc.mc_count) || 0);
+                        sc.sa_count = (s === 'VAN' || s === 'ANH') ? 0 : Math.max(0, Number(sc.sa_count) || 0);
+                        const saNums = this.parseNumberRanges(this.examForm.hsa_sa_text?.[s] || '');
+                        sc.sa_numbers = saNums.length === sc.sa_count ? saNums : (sc.sa_count > 0 ? Array.from({ length: sc.sa_count }, (_, i) => sc.mc_count + i + 1) : []);
+                        const clusters = [];
+                        String(this.examForm.hsa_cluster_text?.[s] || '').split(',').forEach((part, idx) => {
+                            const m = part.trim().match(/^(\d+)\s*-\s*(\d+)$/);
+                            if (m) {
+                                const st = Number(m[1]), en = Number(m[2]);
+                                if (st > 0 && en >= st) clusters.push({ label: `Chùm ${clusters.length + 1}`, start: st, end: en });
+                            }
+                        });
+                        sc.clusters = clusters;
+                    });
+                },
+
+                // ── HSA LOBBY & EXAM ROOM ──
+                async handleStartExamClick(ex) {
+                    if (this.role === 'student' && this.isExamNotOpenYet(ex)) return;
+                    if (ex.exam_mode === 'hsa') {
+                        await this.openHsaLobby(ex);
+                    } else {
+                        this.openStudentWorkModal(ex, 'exam');
+                    }
+                },
+                async openHsaLobby(ex) {
+                    this.hsaLobbyExam = ex;
+                    this.hsaLobbyMode = 'full';
+                    this.hsaLobbyThirdPart = 'science';
+                    this.hsaSelectedSciences = [];
+                    this.hsaPendingSession = null;
+                    this.hsaLobbyOpen = true;
+                    try {
+                        const res = await this.api(`/api/exams/${ex.id}/hsa/session`, { silentError: true });
+                        if (res.ok) {
+                            const data = await res.json();
+                            if (data.session && data.session.status === 'in_progress') {
+                                this.hsaPendingSession = data.session;
+                                if (data.server_time_ms) syncClockOffset(new Date(data.server_time_ms).toISOString());
+                            }
+                        }
+                    } catch (e) {}
+                },
+                hsaLobbyNeedsScience() {
+                    return this.hsaLobbyMode === 'science' || (this.hsaLobbyMode === 'full' && this.hsaLobbyThirdPart === 'science');
+                },
+                toggleHsaScience(code) {
+                    const idx = this.hsaSelectedSciences.indexOf(code);
+                    if (idx >= 0) {
+                        this.hsaSelectedSciences.splice(idx, 1);
+                    } else if (this.hsaSelectedSciences.length < 3) {
+                        this.hsaSelectedSciences.push(code);
+                    } else {
+                        this.toast('Chỉ được chọn đúng 3 trong 5 môn Khoa học', 'info');
+                    }
+                },
+                getHsaPreviewScienceAllocation() {
+                    const sel = this.hsaSelectedSciences || [];
+                    if (sel.length !== 3) return {};
+                    const nat = sel.filter(s => ['LI', 'HOA', 'SINH'].includes(s));
+                    const soc = sel.filter(s => ['SU', 'DIA'].includes(s));
+                    const out = {};
+                    if (nat.length === 2 && soc.length === 1) { nat.forEach(s => out[s] = 17); out[soc[0]] = 16; }
+                    else if (soc.length === 2 && nat.length === 1) { soc.forEach(s => out[s] = 17); out[nat[0]] = 16; }
+                    else { out[sel[0]] = 17; out[sel[1]] = 17; out[sel[2]] = 16; }
+                    return out;
+                },
+                formatHsaAllocationText() {
+                    const alloc = this.getHsaPreviewScienceAllocation();
+                    return Object.entries(alloc).map(([k, v]) => `${this.hsaSubjectLabel(k)}: ${v}`).join(' · ');
+                },
+                async startHsaExam() {
+                    if (this.hsaLobbyNeedsScience() && this.hsaSelectedSciences.length !== 3) {
+                        this.toast('Vui lòng chọn đúng 3 môn Khoa học', 'error');
+                        return;
+                    }
+                    const ex = this.hsaLobbyExam;
+                    if (!ex) return;
+                    const res = await this.api(`/api/exams/${ex.id}/hsa/start`, {
+                        method: 'POST',
+                        body: {
+                            hsa_mode: this.hsaLobbyMode,
+                            third_part: this.hsaLobbyThirdPart,
+                            selected_sciences: this.hsaSelectedSciences
+                        }
+                    });
+                    if (!res.ok) {
+                        const d = await res.json().catch(() => ({}));
+                        this.toast(d.detail || 'Không bắt đầu được phòng thi HSA', 'error');
+                        return;
+                    }
+                    const data = await res.json();
+                    this.enterHsaRoom(data.session);
+                },
+                resumeHsaSession() {
+                    if (this.hsaPendingSession) {
+                        this.enterHsaRoom(this.hsaPendingSession);
+                    }
+                },
+                async resetAndStayHsaLobby() {
+                    const ok = await this.confirmDialog({
+                        title: 'Hủy bài làm dở?',
+                        message: 'Toàn bộ đáp án và thời gian của phiên làm dở sẽ bị xóa để bắt đầu phiên mới.',
+                        confirmText: 'Hủy phiên cũ',
+                        danger: true
+                    });
+                    if (!ok || !this.hsaLobbyExam) return;
+                    await this.api(`/api/exams/${this.hsaLobbyExam.id}/hsa/reset`, { method: 'POST', silentError: true });
+                    this.hsaPendingSession = null;
+                    this.toast('Đã hủy phiên cũ. Bạn có thể chọn lại phần thi và môn.', 'info');
+                },
+                enterHsaRoom(session) {
+                    this.pauseAllVideos();
+                    this.hsaLobbyOpen = false;
+                    this.hsaPendingSession = null;
+                    this.hsaSession = session;
+                    if (!this.hsaSession.answers) this.hsaSession.answers = {};
+                    if (!this.hsaSession.flags) this.hsaSession.flags = {};
+                    this.hsaMobilePdfCollapsed = false;
+                    this.hsaSaveStatus = 'Đã lưu';
+                    this.hsaRoomOpen = true;
+                    this.startHsaSectionTimer();
+                },
+                getHsaCurrentSection() {
+                    if (!this.hsaSession || !this.hsaSession.sections) return null;
+                    return this.hsaSession.sections[this.hsaSession.current_section_idx] || null;
+                },
+                isLastHsaSection() {
+                    if (!this.hsaSession || !this.hsaSession.sections) return true;
+                    return this.hsaSession.current_section_idx >= this.hsaSession.sections.length - 1;
+                },
+                getHsaAnswer(subj, qNum) {
+                    return this.hsaSession?.answers?.[subj]?.[String(qNum)] || '';
+                },
+                setHsaAnswer(subj, qNum, val) {
+                    if (!this.hsaSession) return;
+                    if (!this.hsaSession.answers) this.hsaSession.answers = {};
+                    if (!this.hsaSession.answers[subj]) this.hsaSession.answers[subj] = {};
+                    this.hsaSession.answers[subj][String(qNum)] = val;
+                    this.scheduleHsaAutosave();
+                },
+                toggleHsaSaMinus(subj, qNum) {
+                    const cur = String(this.getHsaAnswer(subj, qNum) || '');
+                    this.setHsaAnswer(subj, qNum, cur.startsWith('-') ? cur.slice(1) : ('-' + cur));
+                },
+                checkHsaSaHint(raw) {
+                    const s = String(raw || '').trim();
+                    if (!s) return '';
+                    if (/\s/.test(s)) return 'Không nhập khoảng trắng hay đơn vị.';
+                    if (s.includes('.') || s.includes(',')) return 'Không dùng số thập phân. Hãy viết phân số tối giản (vd: -3/4).';
+                    if (s.startsWith('+')) return 'Không viết dấu + ở đầu.';
+                    if (s === '-0') return 'Viết 0 thay vì -0.';
+                    if (/^-?\d+$/.test(s)) return '';
+                    const m = s.match(/^(-?\d+)\/(-?\d+)$/);
+                    if (!m) return 'Chỉ nhập số nguyên (vd: -1) hoặc phân số tối giản (vd: -3/4).';
+                    const num = Number(m[1]), den = Number(m[2]);
+                    if (den === 0) return 'Mẫu số không được bằng 0.';
+                    if (den < 0) return 'Đưa dấu trừ lên tử số (vd: -3/4).';
+                    if (num === 0) return 'Rút gọn thành 0.';
+                    if (den === 1) return `Rút gọn thành ${num}.`;
+                    const gcd = (a, b) => (b === 0 ? a : gcd(b, a % b));
+                    const g = gcd(Math.abs(num), den);
+                    if (g !== 1) return `Phân số chưa tối giản (rút gọn: ${num / g}${den / g === 1 ? '' : '/' + (den / g)}).`;
+                    return '';
+                },
+                isHsaFlagged(subj, qNum) {
+                    return !!this.hsaSession?.flags?.[`${subj}-${qNum}`];
+                },
+                toggleHsaFlag(subj, qNum) {
+                    if (!this.hsaSession) return;
+                    const k = `${subj}-${qNum}`;
+                    if (!this.hsaSession.flags) this.hsaSession.flags = {};
+                    this.hsaSession.flags[k] = !this.hsaSession.flags[k];
+                    this.scheduleHsaAutosave();
+                },
+                getHsaSectionProgress() {
+                    const sec = this.getHsaCurrentSection();
+                    if (!sec) return { answered: 0, total: 0, flagged: 0 };
+                    let answered = 0, total = 0, flagged = 0;
+                    (sec.subjects || []).forEach(sb => {
+                        (sb.questions || []).forEach(q => {
+                            total++;
+                            if (String(this.getHsaAnswer(sb.subject, q.q_number)).trim()) answered++;
+                            if (this.isHsaFlagged(sb.subject, q.q_number)) flagged++;
+                        });
+                    });
+                    return { answered, total, flagged };
+                },
+                scrollToHsaQuestion(subj, qNum) {
+                    const container = document.getElementById('hsa-sheet-scroll');
+                    const el = container ? container.querySelector(`[data-hsa-qid="${subj}-${qNum}"]`) : null;
+                    if (el) {
+                        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        el.classList.remove('q-flash');
+                        void el.offsetWidth;
+                        el.classList.add('q-flash');
+                    }
+                },
+                scheduleHsaAutosave() {
+                    this.hsaSaveStatus = 'Đang lưu...';
+                    if (this.hsaSaveTimer) clearTimeout(this.hsaSaveTimer);
+                    this.hsaSaveTimer = setTimeout(async () => {
+                        if (!this.hsaSession) return;
+                        try {
+                            await this.api(`/api/exams/${this.hsaSession.exam_id}/hsa/session`, {
+                                method: 'PUT',
+                                body: { answers: this.hsaSession.answers || {}, flags: this.hsaSession.flags || {} },
+                                silentError: true
+                            });
+                            this.hsaSaveStatus = 'Đã lưu';
+                        } catch (e) {
+                            this.hsaSaveStatus = 'Chưa đồng bộ';
+                        }
+                    }, 700);
+                },
+                startHsaSectionTimer() {
+                    if (this.hsaTimerInterval) { clearInterval(this.hsaTimerInterval); this.hsaTimerInterval = null; }
+                    const sec = this.getHsaCurrentSection();
+                    if (!sec) return;
+                    const started = sec.started_at_ms || nowMs();
+                    const durMs = (sec.duration_minutes || 60) * 60 * 1000;
+                    this.hsaDeadlineMs = started + durMs;
+                    this.hsaWarnedMilestones = {};
+                    const tick = () => {
+                        const rem = Math.max(0, Math.ceil((this.hsaDeadlineMs - nowMs()) / 1000));
+                        this.hsaRemainingSec = rem;
+                        if (rem <= 60 && !this.hsaWarnedMilestones[60]) { this.hsaWarnedMilestones[60] = true; this.toast('Phần này còn dưới 1 phút!', 'error'); }
+                        else if (rem <= 300 && rem > 60 && !this.hsaWarnedMilestones[300]) { this.hsaWarnedMilestones[300] = true; this.toast('Còn 5 phút làm phần này', 'info'); }
+                        else if (rem <= 600 && rem > 300 && !this.hsaWarnedMilestones[600]) { this.hsaWarnedMilestones[600] = true; this.toast('Còn 10 phút làm phần này', 'info'); }
+                        if (rem <= 0) {
+                            clearInterval(this.hsaTimerInterval);
+                            this.hsaTimerInterval = null;
+                            this.toast('Hết giờ phần này, hệ thống tự động nộp!', 'info');
+                            this.submitHsaSection(true);
+                        }
+                    };
+                    tick();
+                    this.hsaTimerInterval = setInterval(tick, 1000);
+                },
+                async closeHsaRoom() {
+                    const ok = await this.confirmDialog({
+                        title: 'Tạm thoát phòng thi HSA?',
+                        message: 'Bài làm và đồng hồ đếm ngược vẫn được lưu trên máy chủ và tiếp tục đếm giờ.',
+                        confirmText: 'Thoát tạm',
+                        cancelText: 'Ở lại'
+                    });
+                    if (!ok) return;
+                    if (this.hsaTimerInterval) { clearInterval(this.hsaTimerInterval); this.hsaTimerInterval = null; }
+                    this.hsaRoomOpen = false;
+                },
+                async submitHsaSection(isAuto = false) {
+                    if (this.hsaSubmitting || !this.hsaSession) return;
+                    const sec = this.getHsaCurrentSection();
+                    if (!sec) return;
+                    if (!isAuto) {
+                        const prog = this.getHsaSectionProgress();
+                        const missing = Math.max(0, prog.total - prog.answered);
+                        const last = this.isLastHsaSection();
+                        const ok = await this.confirmDialog({
+                            title: last ? 'Nộp toàn bộ bài thi HSA?' : `Nộp phần ${sec.label}?`,
+                            message: (missing > 0 ? `Còn ${missing} câu chưa làm. ` : '') + (last ? 'Sau khi nộp bạn sẽ xem được điểm từng phần, từng môn và lời giải.' : 'Sau khi nộp phần này sẽ chuyển sang phần tiếp theo và không quay lại được.'),
+                            confirmText: last ? 'Nộp bài' : 'Nộp & sang phần tiếp',
+                            cancelText: 'Kiểm tra lại'
+                        });
+                        if (!ok) return;
+                    }
+                    if (this.hsaTimerInterval) { clearInterval(this.hsaTimerInterval); this.hsaTimerInterval = null; }
+                    this.hsaSubmitting = true;
+                    try {
+                        const res = await this.api(`/api/exams/${this.hsaSession.exam_id}/hsa/section_submit`, {
+                            method: 'POST',
+                            body: {
+                                section: sec.section,
+                                answers: this.hsaSession.answers || {},
+                                flags: this.hsaSession.flags || {},
+                                is_auto: isAuto
+                            }
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok) {
+                            this.toast(data.detail || 'Nộp phần thi thất bại', 'error');
+                            this.startHsaSectionTimer();
+                            return;
+                        }
+                        if (!data.completed && data.session) {
+                            this.hsaSession = data.session;
+                            this.hsaMobilePdfCollapsed = false;
+                            this.toast(`Đã nộp ${sec.label}! Bắt đầu phần ${this.getHsaCurrentSection()?.label || ''}.`, 'success');
+                            this.startHsaSectionTimer();
+                            document.getElementById('hsa-sheet-scroll')?.scrollTo({ top: 0 });
+                        } else {
+                            this.hsaRoomOpen = false;
+                            this.hsaSession = null;
+                            await this.fetchAllExamSubmissions();
+                            this.fetchRankings();
+                            this.toast('Đã hoàn thành bài thi HSA!', 'success');
+                            if (data.submission_id) {
+                                this.openSubmissionDetailByType(data.submission_id, 'exam');
+                            }
+                        }
+                    } finally {
+                        this.hsaSubmitting = false;
+                    }
+                },
+
+                // ── UPLOAD FILE ĐÁP ÁN & GIẢI THÍCH (.TXT / .TEX) ──
+                async openUploadAnswersModal(ownerType, ownerId, title, isHsa = false) {
+                    this.uploadAnsCtx = { ownerType, ownerId, title, isHsa };
+                    this.uploadAnsFilename = '';
+                    this.uploadAnsText = '';
+                    this.uploadAnsPreview = null;
+                    this.uploadAnsClientErrors = [];
+                    this.uploadAnsRegrade = true;
+                    this.uploadAnsModalOpen = true;
+                    const res = await this.api(`/api/${ownerType}/${ownerId}/answers/template`, { silentError: true });
+                    if (res.ok) {
+                        const data = await res.json();
+                        this.uploadAnsSample = data.content || '';
+                    }
+                },
+                handleUploadAnsDrop(ev) {
+                    this.uploadAnsDragOver = false;
+                    const file = ev.dataTransfer?.files?.[0];
+                    if (file) this.readUploadAnsFile(file);
+                },
+                handleUploadAnsFile(ev) {
+                    const file = ev.target?.files?.[0];
+                    if (file) this.readUploadAnsFile(file);
+                    ev.target.value = '';
+                },
+                readUploadAnsFile(file) {
+                    if (!/\.(txt|tex)$/i.test(file.name)) {
+                        this.toast('Chỉ chấp nhận file văn bản .txt hoặc .tex (UTF-8)', 'error');
+                        return;
+                    }
+                    this.uploadAnsFilename = file.name;
+                    const reader = new FileReader();
+                    reader.onload = async () => {
+                        this.uploadAnsText = String(reader.result || '');
+                        await this.previewUploadedAnswers();
+                    };
+                    reader.readAsText(file, 'UTF-8');
+                },
+                async previewUploadedAnswers() {
+                    if (!this.uploadAnsText.trim()) {
+                        this.toast('File đang trống', 'error');
+                        return;
+                    }
+                    this.uploadAnsLoading = true;
+                    this.uploadAnsClientErrors = [];
+                    try {
+                        const { ownerType, ownerId } = this.uploadAnsCtx;
+                        const res = await this.api(`/api/${ownerType}/${ownerId}/answers/preview`, {
+                            method: 'POST',
+                            body: { content: this.uploadAnsText, filename: this.uploadAnsFilename }
+                        });
+                        if (res.ok) {
+                            const data = await res.json();
+                            // Chạy kiểm tra KaTeX thực tế từng công thức trên trình duyệt (chặn mọi lỗi render)
+                            const clientErrs = [];
+                            (data.items || []).forEach(it => {
+                                if (it.new_explanation) {
+                                    const errs = window.validateLatexClient(it.new_explanation, it.exp_start_line || 1, it.subject, it.q_number);
+                                    clientErrs.push(...errs);
+                                }
+                            });
+                            this.uploadAnsClientErrors = clientErrs;
+                            this.uploadAnsPreview = data;
+                        }
+                    } finally {
+                        this.uploadAnsLoading = false;
+                    }
+                },
+                getUploadAllErrors() {
+                    const be = this.uploadAnsPreview?.errors || [];
+                    const ce = this.uploadAnsClientErrors || [];
+                    // Khử trùng sơ bộ theo line + message
+                    const out = [...be];
+                    ce.forEach(e => {
+                        if (!out.some(x => x.line === e.line && x.q_number === e.q_number && x.message === e.message)) out.push(e);
+                    });
+                    return out;
+                },
+                async commitUploadedAnswers() {
+                    if (!this.uploadAnsPreview || this.getUploadAllErrors().length > 0) return;
+                    this.uploadAnsCommitting = true;
+                    try {
+                        const { ownerType, ownerId } = this.uploadAnsCtx;
+                        const shouldRegrade = this.uploadAnsPreview.summary.changed_answer_count > 0
+                            && this.uploadAnsPreview.existing_submissions_count > 0
+                            && this.uploadAnsRegrade;
+                        const res = await this.api(`/api/${ownerType}/${ownerId}/answers/commit`, {
+                            method: 'POST',
+                            body: {
+                                content: this.uploadAnsText,
+                                filename: this.uploadAnsFilename,
+                                regrade: shouldRegrade,
+                                client_latex_errors: this.uploadAnsClientErrors
+                            }
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (res.ok) {
+                            this.toast(data.message || 'Đã lưu đáp án và giải thích!', 'success');
+                            this.uploadAnsModalOpen = false;
+                            if (ownerType === 'exam') await this.fetchExams();
+                            else if (ownerType === 'assignment') await this.fetchAssignments();
+                            else if (ownerType === 'lesson') {
+                                await this.fetchLessons();
+                                if (this.activeLesson?.id === ownerId) this.fetchLessonQuiz(ownerId);
+                            }
+                        } else {
+                            this.toast(typeof data.detail === 'string' ? data.detail : (data.detail?.message || 'Lưu thất bại'), 'error');
+                        }
+                    } finally {
+                        this.uploadAnsCommitting = false;
+                    }
+                },
+                copyUploadSample() {
+                    navigator.clipboard?.writeText(this.uploadAnsSample || '').then(() => this.toast('Đã sao chép file mẫu', 'success'));
+                },
+                downloadUploadSample() {
+                    const blob = new Blob([this.uploadAnsSample || ''], { type: 'text/plain;charset=utf-8' });
+                    const a = document.createElement('a');
+                    a.href = URL.createObjectURL(blob);
+                    a.download = this.uploadAnsCtx.isHsa ? 'mau_dap_an_hsa.txt' : `mau_dap_an_${this.uploadAnsCtx.ownerType}.txt`;
+                    a.click();
+                    URL.revokeObjectURL(a.href);
+                },
+
+                // ── SỬA ĐÁP ÁN & GIẢI THÍCH TỪNG CÂU ──
+                async openQuestionEditorModal(ownerType, ownerId, title) {
+                    this.qEditorCtx = { ownerType, ownerId, title };
+                    this.qEditorItems = [];
+                    this.qEditorSubjectFilter = 'ALL';
+                    this.qEditorSearch = '';
+                    this.qEditorOnlyMissing = false;
+                    this.qEditorOpen = true;
+                    this.qEditorLoading = true;
+                    try {
+                        const res = await this.api(`/api/${ownerType}/${ownerId}/questions`);
+                        if (res.ok) {
+                            const data = await res.json();
+                            this.qEditorIsHsa = !!data.is_hsa;
+                            this.qEditorSubCount = data.existing_submissions_count || 0;
+                            this.qEditorItems = data.questions || [];
+                        }
+                    } finally {
+                        this.qEditorLoading = false;
+                    }
+                },
+                filteredQEditorItems() {
+                    const s = (this.qEditorSearch || '').trim();
+                    return (this.qEditorItems || []).filter(q => {
+                        if (this.qEditorIsHsa && this.qEditorSubjectFilter !== 'ALL' && q.subject !== this.qEditorSubjectFilter) return false;
+                        if (this.qEditorOnlyMissing && String(q.explanation || '').trim()) return false;
+                        if (s && !String(q.q_number).includes(s)) return false;
+                        return true;
+                    });
+                },
+                async saveSingleQuestion(q) {
+                    if (q.explanation) {
+                        const errs = window.validateLatexClient(q.explanation, 1, q.subject, q.q_number);
+                        if (errs.length > 0) {
+                            this.toast(`Lỗi LaTeX dòng ${errs[0].line}: ${errs[0].message}`, 'error');
+                            return;
+                        }
+                    }
+                    const { ownerType, ownerId } = this.qEditorCtx;
+                    const res = await this.api(`/api/${ownerType}/${ownerId}/questions/${q.subject}/${q.q_number}`, {
+                        method: 'PUT',
+                        body: { correct_answer: q.correct_answer || '', explanation: q.explanation || '', q_type: q.q_type, regrade: true }
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (res.ok) {
+                        this.toast(`Đã lưu câu ${q.q_number}`, 'success');
+                        if (ownerType === 'exam') this.fetchExams();
+                        else if (ownerType === 'assignment') this.fetchAssignments();
+                        else if (ownerType === 'lesson') {
+                            this.fetchLessons();
+                            if (this.activeLesson?.id === ownerId) this.fetchLessonQuiz(ownerId);
+                        }
+                    } else {
+                        this.toast(data.detail || 'Lưu câu hỏi thất bại', 'error');
+                    }
+                },
+
+                // ── BÀI HỌC: CÂU HỎI LUYỆN TẬP ──
+                async fetchLessonQuiz(lessonId) {
+                    if (!lessonId) return;
+                    this.lessonQuizLoading = true;
+                    this.lessonQuizChecked = {};
+                    try {
+                        const res = await this.api(`/api/lessons/${lessonId}/quiz`, { silentError: true });
+                        if (res.ok) {
+                            const data = await res.json();
+                            this.lessonQuizData = data;
+                            this.lessonQuizAnswers = { ...(data.submission?.answers || {}) };
+                        }
+                    } finally {
+                        this.lessonQuizLoading = false;
+                    }
+                },
+                async checkSingleLessonQuestion(qNumber) {
+                    if (!this.activeLesson) return;
+                    const ans = String(this.lessonQuizAnswers[qNumber] || '').trim();
+                    if (!ans) { this.toast('Hãy chọn hoặc nhập đáp án trước khi kiểm tra', 'info'); return; }
+                    const res = await this.api(`/api/lessons/${this.activeLesson.id}/quiz/check_question`, {
+                        method: 'POST',
+                        body: { q_number: qNumber, answer: ans }
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (res.ok) {
+                        this.lessonQuizChecked[qNumber] = data;
+                    } else {
+                        this.toast(data.detail || 'Không kiểm tra được câu này', 'error');
+                    }
+                },
+                async submitLessonQuiz() {
+                    if (!this.activeLesson || this.lessonQuizSubmitting) return;
+                    this.lessonQuizSubmitting = true;
+                    try {
+                        const res = await this.api(`/api/lessons/${this.activeLesson.id}/quiz/submit`, {
+                            method: 'POST',
+                            body: { answers: this.lessonQuizAnswers || {} }
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (res.ok) {
+                            this.toast(`Đã nộp! Đúng ${data.correct_count}/${data.total_questions} câu (${data.score}đ)`, 'success');
+                            await this.fetchLessonQuiz(this.activeLesson.id);
+                        } else {
+                            this.toast(data.detail || 'Nộp bài thất bại', 'error');
+                        }
+                    } finally {
+                        this.lessonQuizSubmitting = false;
                     }
                 }
             }
