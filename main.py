@@ -462,6 +462,7 @@ def init_db():
     cursor.execute("ALTER TABLE exams ADD COLUMN IF NOT EXISTS sa_score_per_q NUMERIC(4, 2) DEFAULT 0.50;")
     cursor.execute("ALTER TABLE exams ADD COLUMN IF NOT EXISTS exam_mode VARCHAR(20) DEFAULT 'standard';")
     cursor.execute("ALTER TABLE exams ADD COLUMN IF NOT EXISTS hsa_config TEXT DEFAULT '{}';")
+    cursor.execute("ALTER TABLE exams ADD COLUMN IF NOT EXISTS exam_category VARCHAR(30) DEFAULT 'tong_hop';")
 
     cursor.execute("ALTER TABLE exam_submissions ADD COLUMN IF NOT EXISTS time_taken INTEGER DEFAULT 0;")
     cursor.execute("ALTER TABLE exam_submissions ADD COLUMN IF NOT EXISTS user_id INTEGER;")
@@ -2674,6 +2675,23 @@ def create_submission(s: SubmissionCreate, user: dict = Depends(get_current_user
     }
 
 # --- ĐỀ KIỂM TRA & BÀI NỘP BÀI KIỂM TRA ---
+EXAM_CATEGORIES = ("dinh_luong", "dinh_tinh", "khoa_hoc_anh", "tong_hop")
+
+def normalize_exam_category(val: Optional[str]) -> str:
+    v = str(val or "").strip().lower()
+    return v if v in EXAM_CATEGORIES else "tong_hop"
+
+def _compute_hsa_exam_duration(hsa_cfg: dict, exam_category: str, fallback: int = 60) -> int:
+    durs = hsa_cfg.get("durations") or {}
+    if exam_category == "dinh_luong":
+        return int(durs.get("quant", 75) or 75)
+    if exam_category == "dinh_tinh":
+        return int(durs.get("qual", 60) or 60)
+    if exam_category == "khoa_hoc_anh":
+        return int(max(int(durs.get("science", 60) or 60), int(durs.get("english", 60) or 60)))
+    total = int(durs.get("quant", 75) or 75) + int(durs.get("qual", 60) or 60) + int(max(int(durs.get("science", 60) or 60), int(durs.get("english", 60) or 60)))
+    return total if total > 0 else fallback
+
 @app.get("/api/exams")
 def get_exams(user: dict = Depends(get_current_user)):
     with db() as (conn, cursor):
@@ -2697,6 +2715,7 @@ def get_exams(user: dict = Depends(get_current_user)):
         item["tf_score_4"] = float(item["tf_score_4"]) if item.get("tf_score_4") is not None else 1.00
         item["sa_score_per_q"] = float(item["sa_score_per_q"]) if item.get("sa_score_per_q") is not None else 0.50
         item["exam_mode"] = item.get("exam_mode") or "standard"
+        item["exam_category"] = normalize_exam_category(item.get("exam_category"))
         item["hsa_config"] = item.get("hsa_config") or "{}"
         qm = q_meta.get(item["id"])
         item["question_items_count"] = int(qm["total_q"]) if qm else 0
@@ -2726,12 +2745,14 @@ class ExamCreate(BaseModel):
     sa_score_per_q: Optional[float] = 0.50
     question_titles: Optional[str] = "{}"
     exam_mode: Optional[str] = "standard"
+    exam_category: Optional[str] = "tong_hop"
     hsa_config: Optional[str] = "{}"
 
 @app.post("/api/exams")
 def create_exam(e: ExamCreate, teacher: dict = Depends(require_teacher)):
     with db() as (conn, cursor):
         exam_mode = "hsa" if e.exam_mode == "hsa" else "standard"
+        exam_category = normalize_exam_category(e.exam_category)
         mc_c = e.mc_count or 0
         tf_c = e.tf_count or 0
         sa_c = e.sa_count or 0
@@ -2741,19 +2762,19 @@ def create_exam(e: ExamCreate, teacher: dict = Depends(require_teacher)):
         if exam_mode == "hsa":
             hsa_cfg = normalize_hsa_config(hsa_cfg_raw)
             hsa_cfg_raw = json.dumps(hsa_cfg, ensure_ascii=False)
-            duration_min = 195
+            duration_min = _compute_hsa_exam_duration(hsa_cfg, exam_category, 195)
         else:
             duration_min = e.duration_minutes or 60
 
         cursor.execute("""
             INSERT INTO exams (title, pdf_url, content, question_mathml, open_time, due_date, duration_minutes, mc_count, tf_count, sa_count, answer_key,
-                               mc_score_per_q, tf_score_1, tf_score_2, tf_score_3, tf_score_4, sa_score_per_q, question_titles, exam_mode, hsa_config)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                               mc_score_per_q, tf_score_1, tf_score_2, tf_score_3, tf_score_4, sa_score_per_q, question_titles, exam_mode, exam_category, hsa_config)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id
         """, (
             e.title, e.pdf_url or "", e.content or "", e.question_mathml or "", e.open_time or "", e.due_date or "", duration_min, mc_c, tf_c, sa_c, cleaned_key,
             e.mc_score_per_q or 0.25, e.tf_score_1 or 0.10, e.tf_score_2 or 0.25,
-            e.tf_score_3 or 0.50, e.tf_score_4 or 1.00, e.sa_score_per_q or 0.50, cleaned_titles, exam_mode, hsa_cfg_raw
+            e.tf_score_3 or 0.50, e.tf_score_4 or 1.00, e.sa_score_per_q or 0.50, cleaned_titles, exam_mode, exam_category, hsa_cfg_raw
         ))
         new_id = cursor.fetchone()["id"]
         if exam_mode == "hsa":
@@ -2767,6 +2788,7 @@ def create_exam(e: ExamCreate, teacher: dict = Depends(require_teacher)):
 def update_exam(exam_id: int, e: ExamCreate, teacher: dict = Depends(require_teacher)):
     with db() as (conn, cursor):
         exam_mode = "hsa" if e.exam_mode == "hsa" else "standard"
+        exam_category = normalize_exam_category(e.exam_category)
         mc_c = e.mc_count or 0
         tf_c = e.tf_count or 0
         sa_c = e.sa_count or 0
@@ -2776,7 +2798,7 @@ def update_exam(exam_id: int, e: ExamCreate, teacher: dict = Depends(require_tea
         if exam_mode == "hsa":
             hsa_cfg = normalize_hsa_config(hsa_cfg_raw)
             hsa_cfg_raw = json.dumps(hsa_cfg, ensure_ascii=False)
-            duration_min = 195
+            duration_min = _compute_hsa_exam_duration(hsa_cfg, exam_category, 195)
         else:
             duration_min = e.duration_minutes or 60
 
@@ -2785,13 +2807,13 @@ def update_exam(exam_id: int, e: ExamCreate, teacher: dict = Depends(require_tea
             SET title = %s, pdf_url = %s, content = %s, question_mathml = %s, open_time = %s, due_date = %s, duration_minutes = %s,
                 mc_count = %s, tf_count = %s, sa_count = %s, answer_key = %s,
                 mc_score_per_q = %s, tf_score_1 = %s, tf_score_2 = %s, tf_score_3 = %s, tf_score_4 = %s, sa_score_per_q = %s, question_titles = %s,
-                exam_mode = %s, hsa_config = %s
+                exam_mode = %s, exam_category = %s, hsa_config = %s
             WHERE id = %s
         """, (
             e.title, e.pdf_url or "", e.content or "", e.question_mathml or "", e.open_time or "", e.due_date or "", duration_min, mc_c, tf_c, sa_c, cleaned_key,
             e.mc_score_per_q or 0.25, e.tf_score_1 or 0.10, e.tf_score_2 or 0.25,
             e.tf_score_3 or 0.50, e.tf_score_4 or 1.00, e.sa_score_per_q or 0.50, cleaned_titles,
-            exam_mode, hsa_cfg_raw,
+            exam_mode, exam_category, hsa_cfg_raw,
             exam_id
         ))
 

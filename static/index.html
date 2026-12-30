@@ -276,6 +276,11 @@
             background: var(--bg);
             color: var(--text);
             -webkit-font-smoothing: antialiased;
+            overflow-x: clip;
+        }
+        .h-dvh-screen {
+            height: 100vh;
+            height: 100dvh;
         }
 
         h1, h2, h3, h4, h5, .font-display { font-family: 'Be Vietnam Pro', sans-serif; letter-spacing: -0.015em; }
@@ -560,28 +565,183 @@
         }
         @keyframes spin { to { transform: rotate(360deg); } }
 
-        /* ── Answer button ── */
+        /* ── Answer button (Ô tròn chuẩn phiếu tô trắc nghiệm) ── */
         .ans-btn {
-            padding: 8px 0;
-            border-radius: 8px;
-            font-size: 13px;
-            font-weight: 600;
-            border: 1px solid var(--border-strong);
+            width: 42px;
+            height: 42px;
+            padding: 0;
+            border-radius: 9999px;
+            font-size: 14px;
+            font-weight: 700;
+            border: 1.5px solid var(--border-strong);
             background: #fff;
             color: var(--subtle);
             cursor: pointer;
-            transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease, transform 0.12s ease;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
             text-align: center;
+            touch-action: manipulation;
+            user-select: none;
+            flex-shrink: 0;
         }
-        .ans-btn:hover { border-color: var(--primary); color: var(--text); background: var(--primary-light); }
-        .ans-btn:active { transform: scale(0.96); }
+        .ans-btn:hover { border-color: var(--primary); color: var(--text); background: var(--primary-light); box-shadow: 0 0 0 3px rgba(35, 35, 32, 0.06); }
+        .ans-btn:active { transform: scale(0.93); }
         .ans-btn.selected {
             border-color: var(--primary);
             background: var(--primary);
             color: var(--primary-ink);
-            box-shadow: 0 2px 6px -2px rgba(28, 27, 24, 0.35);
+            box-shadow: 0 3px 10px -2px rgba(28, 27, 24, 0.38);
             animation: selectPop 0.2s cubic-bezier(0.16, 1, 0.3, 1);
         }
+        @media (min-width: 640px) {
+            .ans-btn {
+                width: 46px;
+                height: 46px;
+                font-size: 14.5px;
+            }
+        }
+        .ans-bubble-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-around;
+            gap: 8px;
+            padding: 4px 0 2px;
+        }
+        @media (min-width: 640px) {
+            .ans-bubble-row {
+                justify-content: flex-start;
+                gap: 14px;
+            }
+        }
+        .tf-btn {
+            border-radius: 9999px !important;
+            touch-action: manipulation;
+            min-width: 68px;
+            justify-content: center;
+            display: inline-flex;
+            align-items: center;
+        }
+        .qgrid-btn {
+            border-radius: 9999px !important;
+            touch-action: manipulation;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .exam-cat-tabs {
+            display: flex;
+            gap: 6px;
+            overflow-x: auto;
+            padding-bottom: 2px;
+            -webkit-overflow-scrolling: touch;
+        }
+        .exam-cat-tab {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 8px 14px;
+            border-radius: 9999px;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--subtle);
+            background: #FFFFFF;
+            border: 1px solid var(--border-strong);
+            white-space: nowrap;
+            flex-shrink: 0;
+            cursor: pointer;
+            transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        .exam-cat-tab:hover { background: var(--primary-light); color: var(--text); border-color: var(--muted); }
+        .exam-cat-tab.active {
+            background: var(--primary);
+            color: var(--primary-ink);
+            border-color: var(--primary);
+            box-shadow: 0 3px 10px -4px rgba(28, 27, 24, 0.35);
+        }
+        .exam-cat-count {
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 1px 7px;
+            border-radius: 9999px;
+            background: var(--surface-subtle);
+            color: var(--subtle);
+        }
+        .exam-cat-tab.active .exam-cat-count {
+            background: rgba(250, 249, 246, 0.2);
+            color: var(--primary-ink);
+        }
+        .sheet-panel {
+            border-top-left-radius: 20px;
+            border-top-right-radius: 20px;
+            max-height: 88vh;
+            max-height: 88dvh;
+            box-shadow: 0 -16px 48px rgba(28, 27, 24, 0.22);
+        }
+        @media (min-width: 640px) {
+            .sheet-panel {
+                border-radius: 16px;
+                max-height: 86vh;
+                box-shadow: 0 24px 64px rgba(28, 27, 24, 0.22);
+            }
+        }
+        .sheet-handle {
+            width: 40px;
+            height: 4px;
+            border-radius: 9999px;
+            background: #D6D3CB;
+            margin: 8px auto 2px;
+        }
+        button, a { touch-action: manipulation; }
+        .overflow-x-auto, .overflow-y-auto { -webkit-overflow-scrolling: touch; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .top-pill-tab {
+            padding: 6px 12px;
+            border-radius: 9999px;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--subtle);
+            white-space: nowrap;
+            transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+            border: 1px solid transparent;
+        }
+        .top-pill-tab:hover { background: var(--primary-light); color: var(--text); }
+        .top-pill-tab.active {
+            background: var(--primary);
+            color: var(--primary-ink);
+            font-weight: 600;
+        }
+        .card-menu-dropdown {
+            position: absolute;
+            right: 0;
+            bottom: calc(100% + 6px);
+            min-width: 205px;
+            background: #FFFFFF;
+            border: 1px solid var(--border-strong);
+            border-radius: 12px;
+            box-shadow: 0 12px 32px -8px rgba(28, 27, 24, 0.22);
+            padding: 5px;
+            z-index: 35;
+        }
+        .card-menu-item {
+            width: 100%;
+            text-align: left;
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            padding: 9px 11px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text);
+            transition: background 0.12s ease;
+        }
+        .card-menu-item:hover { background: var(--surface-subtle); }
+        .card-menu-item.danger { color: #8C2D26; }
+        .card-menu-item.danger:hover { background: var(--danger-light); }
 
         /* ── Timer ── */
         .timer-box {
@@ -598,16 +758,21 @@
 
         /* ── Header ── */
         .app-header {
-            height: 58px;
-            background: #FBFAF8;
+            min-height: 56px;
+            background: rgba(251, 250, 248, 0.96);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
             border-bottom: 1px solid var(--border);
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 0 24px;
+            padding: 6px 12px;
             position: sticky;
             top: 0;
-            z-index: 10;
+            z-index: 20;
+        }
+        @media (min-width: 640px) {
+            .app-header { padding: 8px 20px; min-height: 58px; }
         }
 
         .icon-wrap {
@@ -664,19 +829,26 @@
         /* ── Bottom Nav (I1) ── */
         .mobile-bottom-nav {
             position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
-            background: #FBFAF8; border-top: 1px solid var(--border);
-            height: calc(56px + env(safe-area-inset-bottom));
+            background: rgba(251, 250, 248, 0.94);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border-top: 1px solid var(--border);
+            height: calc(60px + env(safe-area-inset-bottom));
             padding-bottom: env(safe-area-inset-bottom);
             display: grid; grid-template-columns: repeat(4, 1fr);
         }
 
         /* ── Touch targets & mobile ergonomics (I2) ── */
         @media (pointer: coarse) {
-            .btn-primary, .btn-secondary, .btn-danger, .btn-ghost, .nav-item, .ans-btn, .att-select, .tf-btn, .qgrid-btn {
+            .btn-primary, .btn-secondary, .btn-danger, .btn-ghost, .nav-item, .att-select, .tf-btn, .qgrid-btn, .card-menu-item, .exam-cat-tab {
                 min-height: 44px;
             }
             .btn-ghost { min-width: 44px; justify-content: center; }
-            .qgrid-btn { min-width: 44px; }
+            .qgrid-btn { min-width: 38px; min-height: 38px; }
+        }
+        .card-menu-dropdown.open-down {
+            bottom: auto;
+            top: calc(100% + 6px);
         }
         @media (hover: none) {
             .lesson-actions-touch { opacity: 1 !important; }
@@ -686,8 +858,21 @@
                 font-size: 16px !important;
             }
             .doc-frame-mobile {
-                height: calc(100vh - 220px) !important;
-                min-height: 480px !important;
+                height: calc(100vh - 230px) !important;
+                min-height: 420px !important;
+            }
+            .modal-overlay {
+                padding: 8px;
+            }
+            .modal-header {
+                padding: 14px 16px 12px;
+            }
+            .modal-body {
+                padding: 14px 16px;
+            }
+            .modal-footer {
+                padding: 12px 16px;
+                padding-bottom: max(12px, env(safe-area-inset-bottom));
             }
         }
         @media (prefers-reduced-motion: reduce) {
@@ -816,7 +1001,7 @@
     </div>
 
     <!-- MAIN APP -->
-    <div x-show="currentUser" class="flex h-screen overflow-hidden">
+    <div x-show="currentUser" class="flex h-dvh-screen overflow-hidden">
 
         <!-- BACKDROP CHO MOBILE KHI MỞ SIDEBAR -->
         <div x-show="sidebarOpen" 
@@ -894,7 +1079,7 @@
                         </button>
                         <button @click="switchTab('formulas')" :class="activeTab==='formulas'?'active':''" class="nav-item">
                             <svg style="width:18px;height:18px" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.871 4A17.926 17.926 0 003 12c0 2.874.673 5.59 1.871 8m14.13 0a17.926 17.926 0 001.87-8c0-2.874-.673-5.59-1.87-8M9 9h1.246a1 1 0 01.961.725l1.586 5.55a1 1 0 00.961.725H15m1-7h-.08a2 2 0 00-1.519.698L9.6 15.302A2 2 0 018.08 16H8"/></svg>
-                            Công thức
+                            <span x-text="role==='teacher' ? 'Kho công thức' : 'Công thức'"></span>
                         </button>
                     </div>
                 </div>
@@ -904,11 +1089,11 @@
                     <div class="space-y-0.5">
                         <button @click="switchTab('assignments')" :class="activeTab==='assignments'?'active':''" class="nav-item">
                             <svg style="width:18px;height:18px" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
-                            Bài tập về nhà (Nộp bài)
+                            Bài tập về nhà
                         </button>
                         <button @click="switchTab('exams')" :class="activeTab==='exams'?'active':''" class="nav-item">
                             <svg style="width:18px;height:18px" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                            Đề kiểm tra trực tuyến
+                            Phòng luyện đề
                         </button>
                     </div>
                 </div>
@@ -946,15 +1131,34 @@
         <div class="flex-1 flex flex-col min-w-0 overflow-y-auto">
 
             <!-- Header -->
-            <header class="app-header px-3 sm:px-6 py-2.5 sm:py-3 border-b border-[#E6E4DE] sticky top-0 z-20 flex items-center justify-between gap-2">
+            <header class="app-header px-3 sm:px-5 py-2 border-b border-[#E6E4DE] sticky top-0 z-20 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 sm:gap-3 min-w-0">
-                    <button @click="sidebarOpen=!sidebarOpen" :class="role==='student' ? 'hidden md:inline-flex' : 'inline-flex'" class="btn-ghost p-1.5" title="Mở menu danh mục">
+                    <button @click="sidebarOpen=!sidebarOpen" :class="role==='student' ? 'hidden md:inline-flex' : 'inline-flex'" class="btn-ghost p-1.5 flex-shrink-0" title="Mở menu danh mục">
                         <svg class="w-5 h-5 text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
                     </button>
-                    <h1 class="font-display font-bold text-sm sm:text-base lg:text-lg text-slate-900 truncate" x-text="getTabTitle()"></h1>
+                    <h1 class="font-display font-bold text-sm sm:text-base text-slate-900 truncate" x-text="getTabTitle()"></h1>
+
+                    <!-- Thanh tab chuyển nhanh trên desktop -->
+                    <nav class="hidden lg:flex items-center gap-1 ml-2 pl-3 border-l border-[#E6E4DE]" aria-label="Điều hướng nhanh trên thanh đầu">
+                        <button type="button" x-show="role==='teacher'" @click="switchTab('dashboard')" :class="activeTab==='dashboard' ? 'active' : ''" class="top-pill-tab">Tổng quan</button>
+                        <button type="button" x-show="role==='student'" @click="switchTab('me')" :class="activeTab==='me' ? 'active' : ''" class="top-pill-tab">Của tôi</button>
+                        <button type="button" @click="switchTab('lessons')" :class="activeTab==='lessons' ? 'active' : ''" class="top-pill-tab">Bài học</button>
+                        <button type="button" @click="switchTab('assignments')" :class="activeTab==='assignments' ? 'active' : ''" class="top-pill-tab">BTVN</button>
+                        <button type="button" @click="switchTab('exams')" :class="activeTab==='exams' ? 'active' : ''" class="top-pill-tab">Phòng luyện đề</button>
+                        <button type="button" @click="switchTab('attendance')" :class="activeTab==='attendance' ? 'active' : ''" class="top-pill-tab">Điểm danh</button>
+                    </nav>
                 </div>
 
-                <div class="flex items-center gap-2 flex-shrink-0">
+                <div class="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+                    <!-- Nút Công thức popup (xem nhanh vuốt lên/xuống mọi lúc) -->
+                    <button type="button" @click="openFormulaPopup()"
+                            class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full border border-[#E6D5C8] bg-[#F7EFE9] hover:bg-[#EFE2D8] text-[#9A5B32] text-xs font-semibold transition flex-shrink-0"
+                            title="Tra cứu nhanh công thức" aria-label="Tra cứu nhanh công thức">
+                        <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.871 4A17.926 17.926 0 003 12c0 2.874.673 5.59 1.871 8m14.13 0a17.926 17.926 0 001.87-8c0-2.874-.673-5.59-1.87-8M9 9h1.246a1 1 0 01.961.725l1.586 5.55a1 1 0 00.961.725H15m1-7h-.08a2 2 0 00-1.519.698L9.6 15.302A2 2 0 018.08 16H8"/></svg>
+                        <span class="hidden sm:inline">Công thức</span>
+                        <span class="sm:hidden">CT</span>
+                    </button>
+
                     <!-- Nút chuông Việc cần làm -->
                     <button type="button" @click="openTodoPopup()" class="btn-ghost relative p-2" title="Việc cần làm" aria-label="Việc cần làm">
                         <svg class="w-5 h-5 text-[#393832]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
@@ -963,7 +1167,7 @@
                               x-text="getTodoBadgeCount()"></span>
                     </button>
                     <!-- Badge vai trò -->
-                    <span class="badge hidden sm:inline-flex" :class="role==='teacher'?'badge-blue':'badge-green'">
+                    <span class="badge hidden xl:inline-flex" :class="role==='teacher'?'badge-blue':'badge-green'">
                         <span class="w-1.5 h-1.5 rounded-full inline-block" :style="role==='teacher'?'background:var(--primary-text)':'background:#059669'"></span>
                         <span x-text="role==='teacher'?'Giáo viên':'Học sinh'"></span>
                     </span>
@@ -971,13 +1175,13 @@
                     <!-- Menu tài khoản trên Header -->
                     <div class="relative" @click.outside="userMenuOpen=false">
                         <button type="button" @click="userMenuOpen=!userMenuOpen"
-                                class="flex items-center gap-2 bg-[#F2F0EA] hover:bg-[#ECEAE4] border border-[#E6E4DE] pl-2 pr-2.5 py-1.5 rounded-lg transition"
+                                class="flex items-center gap-1.5 sm:gap-2 bg-[#F2F0EA] hover:bg-[#ECEAE4] border border-[#E6E4DE] pl-1.5 sm:pl-2 pr-1.5 sm:pr-2.5 py-1.5 rounded-full sm:rounded-lg transition"
                                 aria-label="Menu tài khoản">
-                            <div class="w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold flex-shrink-0"
+                            <div class="w-6 h-6 rounded-full sm:rounded-md flex items-center justify-center text-xs font-bold flex-shrink-0"
                                  :style="role==='teacher' ? 'background:var(--primary);color:var(--primary-ink)' : 'background:var(--success-light);color:#1F5C38'"
                                  x-text="role==='teacher'?'GV':'HS'"></div>
-                            <span class="text-xs font-semibold text-slate-800 max-w-[95px] sm:max-w-[150px] truncate" x-text="currentUser?.full_name"></span>
-                            <svg class="w-3.5 h-3.5 text-[#6F6C63]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                            <span class="hidden sm:inline text-xs font-semibold text-slate-800 max-w-[120px] truncate" x-text="currentUser?.full_name"></span>
+                            <svg class="w-3.5 h-3.5 text-[#6F6C63] hidden sm:block" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                         </button>
                         <div x-show="userMenuOpen" x-cloak
                              class="absolute right-0 mt-1.5 w-48 bg-white rounded-lg border border-[#E6E4DE] shadow-lg py-1 z-30">
@@ -1008,7 +1212,7 @@
                     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
 
                         <!-- CỘT BÊN TRÁI: DANH SÁCH BÀI HỌC -->
-                        <div class="lg:col-span-4 xl:col-span-4 card p-3 sm:p-4 flex flex-col h-[calc(100vh-140px)] sticky top-20 shadow-sm border border-slate-200"
+                        <div class="lg:col-span-4 xl:col-span-4 card p-3 sm:p-4 flex flex-col max-h-[calc(100vh-175px)] lg:h-[calc(100vh-120px)] lg:max-h-none lg:sticky lg:top-[74px] shadow-sm border border-slate-200"
                              :class="mobileLessonView === 'detail' ? 'hidden lg:flex' : 'flex'">
                             <!-- Ô tìm kiếm -->
                             <div class="relative mb-3">
@@ -1109,7 +1313,7 @@
                                                 <span x-text="'Ngày học: ' + formatFullDateDisplay(activeLesson?.lesson_date)"></span>
                                             </span>
                                         </div>
-                                        <h2 class="font-display font-bold text-xl sm:text-2xl lg:text-3xl text-slate-900 tracking-tight" x-text="activeLesson?.title"></h2>
+                                        <h2 class="font-display font-bold text-lg sm:text-2xl lg:text-3xl text-slate-900 tracking-tight" x-text="activeLesson?.title"></h2>
                                     </div>
 
                                     <!-- Action buttons cho GV -->
@@ -1125,7 +1329,7 @@
                                 </div>
 
                                 <!-- THANH 3 TAB CHUYỂN ĐỔI: VIDEO BÀI HỌC | VIDEO CHỮA BTVN | TÀI LIỆU -->
-                                <div class="flex border-b border-slate-200 gap-1 sm:gap-2 overflow-x-auto pb-px">
+                                <div class="flex border-b border-slate-200 gap-1 sm:gap-2 overflow-x-auto no-scrollbar pb-px">
                                     <!-- TAB 1: VIDEO BÀI HỌC -->
                                     <button @click="setLessonSubTab('video_lesson')"
                                             :class="lessonSubTab === 'video_lesson' ? 'border-primary-400 text-primary-700 font-bold bg-primary-50/70' : 'border-transparent text-slate-500 hover:text-slate-800 font-medium'"
@@ -1368,12 +1572,12 @@
                                                     </div>
 
                                                     <template x-if="q.q_type === 'mc'">
-                                                        <div class="grid grid-cols-4 gap-2">
+                                                        <div class="ans-bubble-row">
                                                             <template x-for="opt in ['A','B','C','D']" :key="opt">
                                                                 <button type="button"
                                                                         @click="lessonQuizAnswers[q.q_number] = opt"
                                                                         :class="lessonQuizAnswers[q.q_number] === opt ? 'selected' : ''"
-                                                                        class="ans-btn py-2 text-sm" x-text="opt"></button>
+                                                                        class="ans-btn" x-text="opt"></button>
                                                             </template>
                                                         </div>
                                                     </template>
@@ -1767,7 +1971,7 @@
                                         </div>
                                     </button>
                                     <button type="button" @click="switchTab('exams')" class="text-left px-5 py-4 hover:bg-[#FAF9F6] transition">
-                                        <div class="text-xs font-medium text-[#6F6C63]">Đề kiểm tra gần nhất</div>
+                                        <div class="text-xs font-medium text-[#6F6C63]">Đề luyện gần nhất</div>
                                         <div class="mt-1 text-sm font-semibold text-[#1C1B18] truncate" x-text="exams[0] ? exams[0].title : 'Chưa có đề nào'"></div>
                                         <div class="text-xs text-[#6F6C63] mt-0.5" x-text="exams[0] && exams[0].due_date ? 'Hạn: ' + formatDateTimeDisplay(exams[0].due_date) : (exams[0] ? exams[0].duration_minutes + ' phút' : '')"></div>
                                     </button>
@@ -1789,7 +1993,7 @@
                                     <div class="font-mono font-semibold text-xl text-[#1C1B18] mt-0.5 tabular-nums" x-text="assignments.length"></div>
                                 </div>
                                 <div class="px-4 py-3.5">
-                                    <div class="text-xs text-[#6F6C63]">Đề kiểm tra</div>
+                                    <div class="text-xs text-[#6F6C63]">Đề luyện</div>
                                     <div class="font-mono font-semibold text-xl text-[#1C1B18] mt-0.5 tabular-nums" x-text="exams.length"></div>
                                 </div>
                                 <div class="px-4 py-3.5">
@@ -2049,20 +2253,21 @@
                 <!-- ═══════════════════════════════ 3. BÀI TẬP VỀ NHÀ (NỘP BÀI) ═══════════════════════════════ -->
                 <section x-show="activeTab==='assignments'" class="section-animate space-y-4 sm:space-y-5">
                     <!-- Toolbar -->
-                    <div class="card p-3.5 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+                    <div class="card p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div>
                             <h2 class="font-display font-bold text-base sm:text-lg text-slate-900">Bài tập về nhà</h2>
+                            <p class="text-xs text-[#6F6C63] mt-0.5" x-text="filteredAssignments().length + ' bài tập'"></p>
                         </div>
-                        <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
-                            <div class="flex items-center justify-between sm:justify-start gap-2 bg-slate-50 px-3 py-1.5 sm:py-2 rounded-xl border border-slate-200">
-                                <div class="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-600">
-                                    <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                        <div class="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
+                            <div class="flex items-center justify-between sm:justify-start gap-2 bg-[#F6F5F2] px-3 py-1.5 rounded-lg border border-[#D6D3CB]">
+                                <div class="flex items-center gap-1.5 text-xs font-semibold text-[#57554F]">
+                                    <svg class="w-4 h-4 text-[#6F6C63]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
                                     <span>Lọc hạn:</span>
                                 </div>
-                                <input type="month" x-model="selectedAssignmentMonth" class="bg-transparent border-none text-xs sm:text-sm text-slate-700 focus:outline-none">
-                                <button x-show="selectedAssignmentMonth" @click="selectedAssignmentMonth=''" class="text-xs text-[#1C1B18] font-semibold hover:underline">Xóa lọc</button>
+                                <input type="month" x-model="selectedAssignmentMonth" class="bg-transparent border-none text-xs sm:text-sm text-[#1C1B18] focus:outline-none">
+                                <button x-show="selectedAssignmentMonth" @click="selectedAssignmentMonth=''" class="text-xs text-[#9A5B32] font-semibold hover:underline">Xóa</button>
                             </div>
-                            <button x-show="role==='teacher'" @click="openCreateAssignmentModal()" class="btn-primary justify-center py-2 sm:py-2.5 text-xs sm:text-sm">
+                            <button x-show="role==='teacher'" @click="openCreateAssignmentModal()" class="btn-primary justify-center py-2 text-xs sm:text-sm">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
                                 Tạo Bài Tập
                             </button>
@@ -2070,147 +2275,196 @@
                     </div>
 
                     <!-- Assignment cards -->
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <template x-for="a in filteredAssignments()" :key="a.id">
-                            <div class="card card-interactive p-4 sm:p-5 flex flex-col gap-3 sm:gap-4">
+                            <div class="card card-interactive p-4 sm:p-5 flex flex-col gap-3 relative"
+                                 :class="openCardMenuKey === ('hw-' + a.id) ? 'z-30' : 'z-0'">
                                 <div class="flex items-center justify-between gap-2">
                                     <span class="badge text-xs" :class="isAssignmentExpired(a.due_date)?'badge-red':'badge-green'">
                                         <span class="w-1.5 h-1.5 rounded-full" :class="isAssignmentExpired(a.due_date)?'bg-red-500':'bg-emerald-500'"></span>
                                         <span x-text="isAssignmentExpired(a.due_date)?'Đã hết hạn':'Đang mở nộp'"></span>
                                     </span>
-                                    <span class="text-xs text-slate-400 font-mono truncate" x-text="a.due_date?'Hạn: '+formatDateTimeDisplay(a.due_date):'Không giới hạn'"></span>
+                                    <span class="text-xs text-[#6F6C63] font-mono truncate" x-text="a.due_date?'Hạn: '+formatDateTimeDisplay(a.due_date):'Không giới hạn'"></span>
                                 </div>
 
-                                <div>
-                                    <h3 class="font-display font-bold text-base sm:text-lg text-slate-900 mb-1" x-text="a.title"></h3>
-                                    <p class="text-xs sm:text-sm text-slate-500 whitespace-pre-line line-clamp-2" x-text="a.content"></p>
+                                <div class="flex-1 min-w-0">
+                                    <h3 class="font-display font-bold text-base sm:text-lg text-slate-900 leading-snug mb-1" x-text="a.title"></h3>
+                                    <p x-show="a.content" class="text-xs sm:text-sm text-[#57554F] whitespace-pre-line line-clamp-2" x-text="a.content"></p>
                                 </div>
 
-                                <div class="flex flex-wrap gap-1.5 sm:gap-2">
-                                    <span class="badge badge-blue text-xs" x-text="a.mc_count + ' câu TN (' + a.mc_score_per_q + 'đ/câu)'"></span>
-                                    <span class="badge badge-amber text-xs" x-text="a.tf_count + ' câu Đ/S'"></span>
-                                    <span class="badge badge-gray text-xs" x-text="a.sa_count + ' câu TLN'"></span>
+                                <div class="flex flex-wrap gap-1.5">
+                                    <span x-show="a.mc_count > 0" class="badge badge-blue text-xs" x-text="a.mc_count + ' câu TN'"></span>
+                                    <span x-show="a.tf_count > 0" class="badge badge-amber text-xs" x-text="a.tf_count + ' câu Đ/S'"></span>
+                                    <span x-show="a.sa_count > 0" class="badge badge-gray text-xs" x-text="a.sa_count + ' câu TLN'"></span>
+                                    <span x-show="(a.explanations_count || 0) > 0" class="badge badge-green text-xs" x-text="a.explanations_count + ' giải thích'"></span>
                                 </div>
 
-                                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-3 border-t border-slate-100">
-                                    <div class="grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto">
-                                        <button @click="openStudentWorkModal(a,'assignment')" class="btn-primary py-2 px-3 text-xs sm:text-sm justify-center flex-1">
-                                            <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
-                                            <span x-text="role==='teacher'?'Xem Form Nộp':'Làm bài ngay'"></span>
+                                <div class="flex items-center gap-2 pt-3 border-t border-[#ECEAE4]">
+                                    <button @click="openStudentWorkModal(a,'assignment')" class="btn-primary py-2 px-3 text-xs sm:text-sm justify-center flex-1 min-w-0">
+                                        <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                                        <span class="truncate" x-text="role==='teacher'?'Xem bài':'Làm bài'"></span>
+                                    </button>
+                                    <button @click="viewSubmissionsList(a,'assignment')" class="btn-secondary py-2 px-3 text-xs sm:text-sm justify-center flex-1 min-w-0">
+                                        <svg class="w-4 h-4 flex-shrink-0 text-[#6F6C63]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                                        <span class="truncate" x-text="role==='teacher'?'Bảng điểm':'Kết quả'"></span>
+                                    </button>
+                                    <div x-show="role==='teacher'" class="relative flex-shrink-0" @click.outside="if (openCardMenuKey === ('hw-' + a.id)) openCardMenuKey = null">
+                                        <button type="button" @click="toggleCardMenu('hw-' + a.id)" class="btn-secondary p-2 justify-center" aria-label="Thao tác khác" title="Thao tác khác">
+                                            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M6 10a2 2 0 11-4 0 2 2 0 014 0zm6 0a2 2 0 11-4 0 2 2 0 014 0zm6 0a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
                                         </button>
-                                        <button x-show="role==='teacher'" @click="openStatistics(a,'assignment')" class="btn-secondary py-2 px-3 text-xs sm:text-sm justify-center flex-1 col-span-2 sm:col-span-1 text-slate-700 border-slate-200">
-                                            <svg class="w-4 h-4 flex-shrink-0 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 8v8m-4-5v5m-4-2v2m-2 4h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                                            <span>Thống kê</span>
-                                        </button>
-                                        <button @click="viewSubmissionsList(a,'assignment')" class="btn-secondary py-2 px-3 text-xs sm:text-sm justify-center flex-1">
-                                            <svg class="w-4 h-4 flex-shrink-0 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
-                                            <span x-text="role==='teacher'?'Bảng điểm lớp':'Xem kết quả'"></span>
-                                        </button>
-                                    </div>
-                                    <div x-show="role==='teacher'" class="flex flex-wrap items-center justify-end gap-1 pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-100">
-                                        <button @click="openUploadAnswersModal('assignment', a.id, a.title, false)" class="btn-secondary py-1.5 px-2.5 text-xs" title="Nạp file đáp án & giải thích">Nạp đáp án</button>
-                                        <button @click="openQuestionEditorModal('assignment', a.id, a.title)" class="btn-secondary py-1.5 px-2.5 text-xs" title="Sửa đáp án & giải thích từng câu">Sửa câu</button>
-                                        <button @click="regradeItem(a.id, 'assignment')" class="btn-secondary py-1.5 px-2.5 text-xs" title="Chấm lại toàn bộ bài nộp">Chấm lại</button>
-                                        <button @click="openEditAssignmentModal(a)" class="btn-ghost text-slate-500 hover:text-[#1C1B18] hover:bg-[#F2F0EA] p-1.5" title="Sửa bài tập">
-                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
-                                        </button>
-                                        <button @click="deleteAssignment(a.id)" class="btn-ghost text-slate-500 hover:text-red-600 hover:bg-red-50 p-1.5" title="Xóa bài tập">
-                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-                                        </button>
+                                        <div x-show="openCardMenuKey === ('hw-' + a.id)" x-cloak class="card-menu-dropdown">
+                                            <button type="button" @click="openCardMenuKey=null; openStatistics(a,'assignment')" class="card-menu-item">
+                                                <svg class="w-4 h-4 text-[#6F6C63]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 8v8m-4-5v5m-4-2v2m-2 4h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                                Thống kê lớp
+                                            </button>
+                                            <button type="button" @click="openCardMenuKey=null; openUploadAnswersModal('assignment', a.id, a.title, false)" class="card-menu-item">
+                                                <svg class="w-4 h-4 text-[#6F6C63]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                                                Nạp đáp án (.txt/.tex)
+                                            </button>
+                                            <button type="button" @click="openCardMenuKey=null; openQuestionEditorModal('assignment', a.id, a.title)" class="card-menu-item">
+                                                <svg class="w-4 h-4 text-[#6F6C63]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2"/></svg>
+                                                Sửa đáp án từng câu
+                                            </button>
+                                            <button type="button" @click="openCardMenuKey=null; regradeItem(a.id, 'assignment')" class="card-menu-item">
+                                                <svg class="w-4 h-4 text-[#6F6C63]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                                                Chấm lại bài nộp
+                                            </button>
+                                            <button type="button" @click="openCardMenuKey=null; openEditAssignmentModal(a)" class="card-menu-item">
+                                                <svg class="w-4 h-4 text-[#6F6C63]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                                                Chỉnh sửa bài tập
+                                            </button>
+                                            <div class="my-1 border-t border-[#ECEAE4]"></div>
+                                            <button type="button" @click="openCardMenuKey=null; deleteAssignment(a.id)" class="card-menu-item danger">
+                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                                Xóa bài tập
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
                         </template>
                         <div x-show="filteredAssignments().length===0" class="md:col-span-2 card p-8 sm:p-10 text-center">
-                            <div class="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center mx-auto mb-3">
-                                <svg class="w-7 h-7 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                            <div class="w-14 h-14 rounded-2xl bg-[#F2F0EA] flex items-center justify-center mx-auto mb-3">
+                                <svg class="w-7 h-7 text-[#6F6C63]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
                             </div>
-                            <p class="text-sm text-slate-400">Chưa có bài tập về nhà nào</p>
+                            <p class="text-sm text-[#6F6C63]">Chưa có bài tập về nhà nào</p>
                         </div>
                     </div>
                 </section>
 
-                <!-- ═══════════════════════════════ 4. ĐỀ KIỂM TRA TRỰC TUYẾN ═══════════════════════════════ -->
+                <!-- ═══════════════════════════════ 4. PHÒNG LUYỆN ĐỀ ═══════════════════════════════ -->
                 <section x-show="activeTab==='exams'" class="section-animate space-y-4 sm:space-y-5">
-                    <div class="card p-3.5 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-                        <div>
-                            <h2 class="font-display font-bold text-base sm:text-lg text-slate-900">Đề kiểm tra trực tuyến</h2>
+                    <div class="card p-3.5 sm:p-4 space-y-3.5">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                                <h2 class="font-display font-bold text-base sm:text-lg text-slate-900">Phòng luyện đề</h2>
+                                <p class="text-xs text-[#6F6C63] mt-0.5">Chọn mục đề phù hợp để luyện tập theo từng phần hoặc làm đề tổng hợp.</p>
+                            </div>
+                            <button x-show="role==='teacher'" @click="openCreateExamModal()" class="btn-primary justify-center py-2 text-xs sm:text-sm flex-shrink-0">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                                Tạo Đề Mới
+                            </button>
                         </div>
-                        <button x-show="role==='teacher'" @click="openCreateExamModal()" class="btn-primary justify-center py-2 sm:py-2.5 text-xs sm:text-sm">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-                            Tạo Đề Kiểm Tra Mới
-                        </button>
+
+                        <!-- 4 Tab nhỏ phân loại đề -->
+                        <div class="exam-cat-tabs no-scrollbar" role="tablist" aria-label="Phân loại đề luyện">
+                            <template x-for="cat in examCategoryTabs" :key="cat.key">
+                                <button type="button" role="tab"
+                                        :aria-selected="examCategoryTab === cat.key"
+                                        @click="examCategoryTab = cat.key"
+                                        :class="examCategoryTab === cat.key ? 'active' : ''"
+                                        class="exam-cat-tab">
+                                    <span x-text="cat.label"></span>
+                                    <span class="exam-cat-count" x-text="getExamCategoryCount(cat.key)"></span>
+                                </button>
+                            </template>
+                        </div>
                     </div>
 
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-                        <template x-for="ex in exams" :key="ex.id">
-                            <div class="card card-interactive p-4 sm:p-5 flex flex-col gap-3 sm:gap-4">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <template x-for="ex in filteredExams()" :key="ex.id">
+                            <div class="card card-interactive p-4 sm:p-5 flex flex-col gap-3 relative"
+                                 :class="openCardMenuKey === ('ex-' + ex.id) ? 'z-30' : 'z-0'">
                                 <div class="flex items-center justify-between gap-2">
-                                    <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                                    <div class="flex items-center gap-1.5 flex-wrap min-w-0">
                                         <span class="badge text-xs font-bold"
                                               :class="ex.exam_mode==='hsa' ? 'bg-[#232320] text-[#FAF9F6]' : 'badge-green'"
-                                              x-text="ex.exam_mode==='hsa' ? 'ĐỀ HSA' : 'Đề kiểm tra'"></span>
-                                        <span x-show="ex.exam_mode==='hsa'" class="badge badge-amber text-xs font-mono font-bold">150 câu · 195p</span>
-                                        <span x-show="ex.exam_mode!=='hsa' && ex.duration_minutes>0" class="badge badge-amber text-xs font-mono font-bold" x-text="ex.duration_minutes + ' phút'"></span>
+                                              x-text="ex.exam_mode==='hsa' ? 'HSA' : 'Đề thường'"></span>
+                                        <span x-show="ex.duration_minutes > 0" class="badge badge-amber text-xs font-mono font-bold" x-text="ex.duration_minutes + ' phút'"></span>
                                     </div>
-                                    <span class="text-xs text-slate-400 font-mono truncate" x-text="ex.due_date?'Hạn: '+formatDateTimeDisplay(ex.due_date):'Không giới hạn'"></span>
+                                    <span class="text-xs text-[#6F6C63] font-mono truncate flex-shrink-0" x-text="ex.due_date?'Hạn: '+formatDateTimeDisplay(ex.due_date):'Không giới hạn'"></span>
                                 </div>
-                                <div>
-                                    <h3 class="font-display font-bold text-base sm:text-lg text-slate-900 mb-1" x-text="ex.title"></h3>
-                                    <p class="text-xs sm:text-sm text-slate-500 whitespace-pre-line line-clamp-2" x-text="ex.content"></p>
+                                <div class="flex-1 min-w-0">
+                                    <h3 class="font-display font-bold text-base sm:text-lg text-slate-900 leading-snug mb-1" x-text="ex.title"></h3>
+                                    <p x-show="ex.content" class="text-xs sm:text-sm text-[#57554F] whitespace-pre-line line-clamp-2" x-text="ex.content"></p>
                                 </div>
-                                <div class="flex flex-wrap gap-1.5 sm:gap-2">
+                                <div class="flex flex-wrap gap-1.5">
                                     <template x-if="ex.exam_mode==='hsa'">
                                         <div class="flex flex-wrap gap-1.5">
-                                            <span class="badge badge-blue text-xs">Định lượng</span>
-                                            <span class="badge badge-blue text-xs">Định tính</span>
-                                            <span class="badge badge-gray text-xs">Khoa học (3/5) / Tiếng Anh</span>
-                                            <span x-show="ex.explanations_count > 0" class="badge badge-green text-xs" x-text="ex.explanations_count + ' câu có giải thích'"></span>
+                                            <span class="badge badge-blue text-xs" x-text="getExamCategoryLabel(ex.exam_category)"></span>
+                                            <span x-show="ex.question_items_count > 0" class="badge badge-gray text-xs font-mono" x-text="ex.question_items_count + ' câu'"></span>
+                                            <span x-show="ex.explanations_count > 0" class="badge badge-green text-xs" x-text="ex.explanations_count + ' giải thích'"></span>
                                         </div>
                                     </template>
                                     <template x-if="ex.exam_mode!=='hsa'">
                                         <div class="flex flex-wrap gap-1.5">
-                                            <span class="badge badge-blue text-xs" x-text="ex.mc_count + ' câu TN'"></span>
-                                            <span class="badge badge-amber text-xs" x-text="ex.tf_count + ' câu Đ/S'"></span>
-                                            <span class="badge badge-gray text-xs" x-text="ex.sa_count + ' câu TLN'"></span>
-                                            <span x-show="ex.explanations_count > 0" class="badge badge-green text-xs" x-text="ex.explanations_count + ' có giải thích'"></span>
+                                            <span x-show="ex.mc_count > 0" class="badge badge-blue text-xs" x-text="ex.mc_count + ' câu TN'"></span>
+                                            <span x-show="ex.tf_count > 0" class="badge badge-amber text-xs" x-text="ex.tf_count + ' câu Đ/S'"></span>
+                                            <span x-show="ex.sa_count > 0" class="badge badge-gray text-xs" x-text="ex.sa_count + ' câu TLN'"></span>
+                                            <span x-show="ex.explanations_count > 0" class="badge badge-green text-xs" x-text="ex.explanations_count + ' giải thích'"></span>
                                         </div>
                                     </template>
                                 </div>
-                                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-3 border-t border-slate-100">
-                                    <div class="grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto">
-                                        <button @click="handleStartExamClick(ex)"
-                                                :disabled="role==='student' && isExamNotOpenYet(ex)"
-                                                :class="(role==='student' && isExamNotOpenYet(ex)) ? 'opacity-60 cursor-not-allowed' : ''"
-                                                class="btn-primary py-2 px-3 text-xs sm:text-sm justify-center flex-1">
-                                            <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
-                                            <span x-text="ex.exam_mode==='hsa' ? (role==='teacher' ? 'Mở phòng HSA' : (isExamNotOpenYet(ex) ? ('Mở lúc ' + formatDateTimeDisplay(ex.open_time)) : 'Luyện thi HSA')) : (role==='teacher' ? 'Xem Form Thi' : (isExamNotOpenYet(ex) ? ('Mở lúc ' + formatDateTimeDisplay(ex.open_time)) : 'Vào Thi Ngay'))"></span>
+                                <div class="flex items-center gap-2 pt-3 border-t border-[#ECEAE4]">
+                                    <button @click="handleStartExamClick(ex)"
+                                            :disabled="role==='student' && isExamNotOpenYet(ex)"
+                                            :class="(role==='student' && isExamNotOpenYet(ex)) ? 'opacity-60 cursor-not-allowed' : ''"
+                                            class="btn-primary py-2 px-3 text-xs sm:text-sm justify-center flex-1 min-w-0">
+                                        <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                                        <span class="truncate" x-text="ex.exam_mode==='hsa' ? (role==='teacher' ? 'Mở phòng HSA' : (isExamNotOpenYet(ex) ? ('Mở ' + formatDateTimeDisplay(ex.open_time)) : 'Vào luyện đề')) : (role==='teacher' ? 'Xem đề thi' : (isExamNotOpenYet(ex) ? ('Mở ' + formatDateTimeDisplay(ex.open_time)) : 'Vào luyện đề'))"></span>
+                                    </button>
+                                    <button @click="viewSubmissionsList(ex,'exam')" class="btn-secondary py-2 px-3 text-xs sm:text-sm justify-center flex-1 min-w-0">
+                                        <svg class="w-4 h-4 flex-shrink-0 text-[#6F6C63]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                                        <span class="truncate" x-text="role==='teacher'?'Bảng điểm':'Kết quả'"></span>
+                                    </button>
+                                    <div x-show="role==='teacher'" class="relative flex-shrink-0" @click.outside="if (openCardMenuKey === ('ex-' + ex.id)) openCardMenuKey = null">
+                                        <button type="button" @click="toggleCardMenu('ex-' + ex.id)" class="btn-secondary p-2 justify-center" aria-label="Thao tác khác" title="Thao tác khác">
+                                            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M6 10a2 2 0 11-4 0 2 2 0 014 0zm6 0a2 2 0 11-4 0 2 2 0 014 0zm6 0a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
                                         </button>
-                                        <button x-show="role==='teacher'" @click="openStatistics(ex,'exam')" class="btn-secondary py-2 px-3 text-xs sm:text-sm justify-center flex-1 col-span-2 sm:col-span-1 text-slate-700 border-slate-200">
-                                            <svg class="w-4 h-4 flex-shrink-0 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 8v8m-4-5v5m-4-2v2m-2 4h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                                            <span>Thống kê</span>
-                                        </button>
-                                        <button @click="viewSubmissionsList(ex,'exam')" class="btn-secondary py-2 px-3 text-xs sm:text-sm justify-center flex-1">
-                                            <svg class="w-4 h-4 flex-shrink-0 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
-                                            <span x-text="role==='teacher'?'Bảng điểm thi':'Xem kết quả'"></span>
-                                        </button>
-                                    </div>
-                                    <div x-show="role==='teacher'" class="flex flex-wrap items-center justify-end gap-1 pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-100">
-                                        <button @click="openUploadAnswersModal('exam', ex.id, ex.title, ex.exam_mode==='hsa')" class="btn-secondary py-1.5 px-2.5 text-xs" title="Nạp file đáp án & giải thích">Nạp đáp án</button>
-                                        <button @click="openQuestionEditorModal('exam', ex.id, ex.title)" class="btn-secondary py-1.5 px-2.5 text-xs" title="Sửa đáp án & giải thích từng câu">Sửa câu</button>
-                                        <button @click="regradeItem(ex.id, 'exam')" class="btn-secondary py-1.5 px-2.5 text-xs" title="Chấm lại toàn bộ bài thi">Chấm lại</button>
-                                        <button @click="openEditExamModal(ex)" class="btn-ghost text-slate-500 hover:text-[#1C1B18] hover:bg-[#F2F0EA] p-1.5" title="Sửa đề thi">
-                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
-                                        </button>
-                                        <button @click="deleteExam(ex.id)" class="btn-ghost text-slate-500 hover:text-red-600 hover:bg-red-50 p-1.5" title="Xóa đề thi">
-                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-                                        </button>
+                                        <div x-show="openCardMenuKey === ('ex-' + ex.id)" x-cloak class="card-menu-dropdown">
+                                            <button type="button" @click="openCardMenuKey=null; openStatistics(ex,'exam')" class="card-menu-item">
+                                                <svg class="w-4 h-4 text-[#6F6C63]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 8v8m-4-5v5m-4-2v2m-2 4h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                                Thống kê lớp
+                                            </button>
+                                            <button type="button" @click="openCardMenuKey=null; openUploadAnswersModal('exam', ex.id, ex.title, ex.exam_mode==='hsa')" class="card-menu-item">
+                                                <svg class="w-4 h-4 text-[#6F6C63]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                                                Nạp đáp án (.txt/.tex)
+                                            </button>
+                                            <button type="button" @click="openCardMenuKey=null; openQuestionEditorModal('exam', ex.id, ex.title)" class="card-menu-item">
+                                                <svg class="w-4 h-4 text-[#6F6C63]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2"/></svg>
+                                                Sửa đáp án từng câu
+                                            </button>
+                                            <button type="button" @click="openCardMenuKey=null; regradeItem(ex.id, 'exam')" class="card-menu-item">
+                                                <svg class="w-4 h-4 text-[#6F6C63]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                                                Chấm lại bài nộp
+                                            </button>
+                                            <button type="button" @click="openCardMenuKey=null; openEditExamModal(ex)" class="card-menu-item">
+                                                <svg class="w-4 h-4 text-[#6F6C63]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                                                Chỉnh sửa đề
+                                            </button>
+                                            <div class="my-1 border-t border-[#ECEAE4]"></div>
+                                            <button type="button" @click="openCardMenuKey=null; deleteExam(ex.id)" class="card-menu-item danger">
+                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                                Xóa đề
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
                         </template>
-                        <div x-show="exams.length===0" class="md:col-span-2 card p-8 sm:p-10 text-center">
-                            <p class="text-sm text-slate-400">Chưa có đề kiểm tra trực tuyến nào</p>
+                        <div x-show="filteredExams().length===0" class="md:col-span-2 card p-8 sm:p-10 text-center space-y-2">
+                            <p class="text-sm font-medium text-[#57554F]" x-text="'Chưa có đề nào trong mục ' + getExamCategoryLabel(examCategoryTab)"></p>
+                            <button x-show="role==='teacher'" type="button" @click="openCreateExamModal()" class="btn-secondary text-xs py-1.5 px-3">+ Thêm đề vào mục này</button>
                         </div>
                     </div>
                 </section>
@@ -2271,9 +2525,9 @@
                                 <h3 class="font-display font-bold text-base text-[#1C1B18]">Danh sách học sinh</h3>
                                 <span class="badge badge-blue font-mono" x-text="filteredStudentSummaries().length + '/' + studentSummaries.length"></span>
                             </div>
-                            <div class="flex flex-wrap items-center gap-2">
-                                <input type="text" x-model="studentSearch" placeholder="Tìm tên hoặc mã HS..." class="form-input py-1.5 text-xs w-48">
-                                <select x-model="studentFilter" class="form-input py-1.5 text-xs w-44">
+                            <div class="flex flex-col sm:flex-row sm:items-center gap-2 w-full lg:w-auto">
+                                <input type="text" x-model="studentSearch" placeholder="Tìm tên hoặc mã HS..." class="form-input py-1.5 text-xs w-full sm:w-48">
+                                <select x-model="studentFilter" class="form-input py-1.5 text-xs w-full sm:w-44">
                                     <option value="all">Tất cả học sinh</option>
                                     <option value="active">Đang học</option>
                                     <option value="unlinked">Chưa có tài khoản</option>
@@ -2466,7 +2720,7 @@
     </div>
 
     <!-- THANH ĐIỀU HƯỚNG DƯỚI ĐÁY CHO HỌC SINH TRÊN MOBILE (I1) -->
-    <nav x-show="currentUser && role==='student' && !studentWorkModalOpen" x-cloak class="mobile-bottom-nav md:hidden" aria-label="Điều hướng nhanh">
+    <nav x-show="currentUser && role==='student' && !studentWorkModalOpen && !hsaRoomOpen" x-cloak class="mobile-bottom-nav md:hidden" aria-label="Điều hướng nhanh">
         <button type="button" @click="switchTab('lessons')" class="flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium" :class="activeTab==='lessons' ? 'text-[#9A5B32]' : 'text-[#57554F]'">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
             <span>Bài học</span>
@@ -2478,7 +2732,7 @@
         </button>
         <button type="button" @click="switchTab('exams')" class="relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium" :class="activeTab==='exams' ? 'text-[#9A5B32]' : 'text-[#57554F]'">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-            <span>Kiểm tra</span>
+            <span>Luyện đề</span>
             <span x-show="getUnsubmittedCount('exam') > 0" class="absolute top-1 right-[24%] min-w-[16px] h-[16px] px-1 rounded-full bg-[#9A5B32] text-white text-[10px] font-bold flex items-center justify-center" x-text="getUnsubmittedCount('exam')"></span>
         </button>
         <button type="button" @click="switchTab('me')" class="flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium" :class="activeTab==='me' ? 'text-[#9A5B32]' : 'text-[#57554F]'">
@@ -2606,6 +2860,111 @@
                     <span>Hôm nay đừng hiện nữa</span>
                 </label>
                 <button type="button" @click="closeTodoPopup()" class="btn-primary py-1.5 px-4 text-xs">Đã xem</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ══════════════════════════ POPUP / BOTTOM SHEET: TRA CỨU CÔNG THỨC ══════════════════════════ -->
+    <div x-show="formulaPopupOpen" x-cloak
+         class="fixed inset-0 z-[65] flex items-end sm:items-center justify-center p-0 sm:p-4"
+         @keydown.escape.window="closeFormulaPopup()">
+        <div @click="closeFormulaPopup()" class="fixed inset-0 bg-[#1C1B18]/45 backdrop-blur-[2px]"
+             x-transition:enter="transition-opacity ease-out duration-200"
+             x-transition:enter-start="opacity-0"
+             x-transition:enter-end="opacity-100"
+             x-transition:leave="transition-opacity ease-in duration-150"
+             x-transition:leave-start="opacity-100"
+             x-transition:leave-end="opacity-0"></div>
+        <div class="sheet-panel relative z-10 w-full sm:max-w-2xl bg-white border border-[#E6E4DE] flex flex-col overflow-hidden"
+             :style="formulaSheetDragY > 0 ? ('transform: translateY(' + formulaSheetDragY + 'px); transition: none;') : 'transition: transform 0.2s ease;'"
+             x-transition:enter="transition ease-out duration-250"
+             x-transition:enter-start="translate-y-full sm:translate-y-4 sm:opacity-0"
+             x-transition:enter-end="translate-y-0 sm:opacity-100"
+             x-transition:leave="transition ease-in duration-200"
+             x-transition:leave-start="translate-y-0 sm:opacity-100"
+             x-transition:leave-end="translate-y-full sm:translate-y-4 sm:opacity-0">
+            <!-- Tay cầm vuốt đóng trên mobile -->
+            <div class="sm:hidden pt-1 pb-0.5 flex-shrink-0 bg-[#FBFAF8] cursor-grab"
+                 @touchstart="onFormulaSheetTouchStart($event)"
+                 @touchmove="onFormulaSheetTouchMove($event)"
+                 @touchend="onFormulaSheetTouchEnd()">
+                <div class="sheet-handle"></div>
+            </div>
+            <!-- Header popup -->
+            <div class="px-4 sm:px-5 py-3 border-b border-[#E6E4DE] flex items-center justify-between gap-2 flex-shrink-0 bg-[#FBFAF8]"
+                 @touchstart="onFormulaSheetTouchStart($event)"
+                 @touchmove="onFormulaSheetTouchMove($event)"
+                 @touchend="onFormulaSheetTouchEnd()">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="w-8 h-8 rounded-lg bg-[#F7EFE9] border border-[#E6D5C8] text-[#9A5B32] flex items-center justify-center flex-shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.871 4A17.926 17.926 0 003 12c0 2.874.673 5.59 1.871 8m14.13 0a17.926 17.926 0 001.87-8c0-2.874-.673-5.59-1.87-8M9 9h1.246a1 1 0 01.961.725l1.586 5.55a1 1 0 00.961.725H15m1-7h-.08a2 2 0 00-1.519.698L9.6 15.302A2 2 0 018.08 16H8"/></svg>
+                    </span>
+                    <div class="min-w-0">
+                        <h3 class="font-display font-bold text-base text-[#1C1B18] leading-tight truncate">Tra cứu công thức</h3>
+                        <p class="text-[11px] text-[#6F6C63] leading-tight mt-0.5" x-text="filteredFormulaPopup().length + ' công thức · Vuốt lên/xuống để đọc'"></p>
+                    </div>
+                </div>
+                <button type="button" @click="closeFormulaPopup()" class="btn-ghost flex-shrink-0" aria-label="Đóng">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <!-- Thanh tìm kiếm & lọc chương -->
+            <div class="px-4 sm:px-5 py-3 border-b border-[#ECEAE4] bg-white space-y-2.5 flex-shrink-0">
+                <div class="relative">
+                    <svg class="w-4 h-4 text-[#6F6C63] absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                    <input type="text" x-model="formulaPopupSearch" @input="renderMath()" placeholder="Tìm nhanh tên công thức, ký hiệu, ghi chú..." class="form-input pl-9 pr-9 py-2 text-sm">
+                    <button x-show="formulaPopupSearch" type="button" @click="formulaPopupSearch=''; renderMath()" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6F6C63] hover:text-[#1C1B18] p-1" aria-label="Xóa tìm kiếm">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                    </button>
+                </div>
+                <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                    <button type="button" @click="formulaPopupChapter='Tất cả'; renderMath()"
+                            :class="formulaPopupChapter==='Tất cả' ? 'bg-[#232320] text-[#FAF9F6] border-[#232320]' : 'bg-[#F6F5F2] text-[#57554F] border-[#E6E4DE] hover:bg-[#ECEAE4]'"
+                            class="px-3 py-1.5 rounded-full text-xs font-semibold border whitespace-nowrap flex-shrink-0 transition">Tất cả</button>
+                    <template x-for="ch in getFormulaChapters()" :key="'fp-ch-' + ch">
+                        <button type="button" @click="formulaPopupChapter=ch; renderMath()"
+                                :class="formulaPopupChapter===ch ? 'bg-[#232320] text-[#FAF9F6] border-[#232320]' : 'bg-[#F6F5F2] text-[#57554F] border-[#E6E4DE] hover:bg-[#ECEAE4]'"
+                                class="px-3 py-1.5 rounded-full text-xs font-semibold border whitespace-nowrap flex-shrink-0 transition" x-text="ch"></button>
+                    </template>
+                </div>
+            </div>
+            <!-- Danh sách công thức cuộn mượt -->
+            <div class="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-4 bg-[#FAF9F6]">
+                <template x-for="group in groupedFormulaPopup()" :key="'fp-grp-' + group.chapter">
+                    <div class="space-y-2.5">
+                        <div class="flex items-center gap-2 pb-1 border-b border-[#E6E4DE]">
+                            <span class="font-display font-bold text-xs uppercase tracking-wider text-[#9A5B32]" x-text="group.chapter"></span>
+                            <span class="text-[11px] font-mono text-[#6F6C63]" x-text="'(' + group.items.length + ')'"></span>
+                        </div>
+                        <div class="space-y-2.5">
+                            <template x-for="f in group.items" :key="'fp-item-' + f.id">
+                                <div class="bg-white rounded-xl border border-[#E6E4DE] p-3.5 space-y-2 shadow-[0_1px_2px_rgba(28,27,24,0.03)]">
+                                    <div class="flex items-start justify-between gap-2">
+                                        <div class="min-w-0">
+                                            <div class="font-semibold text-sm text-[#1C1B18] leading-snug" x-text="f.title"></div>
+                                            <div x-show="f.lesson_title" class="text-[11px] text-[#9A5B32] mt-0.5 truncate" x-text="f.lesson_title"></div>
+                                        </div>
+                                        <button x-show="role==='teacher'" type="button" @click="closeFormulaPopup(); openEditFormulaModal(f)" class="text-xs text-[#6F6C63] hover:text-[#1C1B18] font-medium px-2 py-1 rounded hover:bg-[#F2F0EA] flex-shrink-0">Sửa</button>
+                                    </div>
+                                    <div class="p-3 rounded-lg bg-[#FBFAF8] border border-[#ECEAE4] text-sm text-[#1C1B18] whitespace-pre-line overflow-x-auto leading-relaxed" x-text="f.content"></div>
+                                    <div x-show="f.note" class="text-xs text-[#6F6C63] whitespace-pre-line leading-relaxed" x-text="'Ghi chú: ' + f.note"></div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </template>
+                <div x-show="filteredFormulaPopup().length===0" class="py-10 text-center space-y-2">
+                    <div class="text-sm font-medium text-[#57554F]">Không tìm thấy công thức phù hợp</div>
+                    <p class="text-xs text-[#6F6C63]" x-text="formulas.length===0 ? 'Thầy/cô chưa thêm công thức nào.' : 'Thử từ khóa khác hoặc chọn Tất cả chương.'"></p>
+                </div>
+            </div>
+            <!-- Footer popup -->
+            <div class="px-4 sm:px-5 py-3 border-t border-[#E6E4DE] bg-white flex items-center justify-between gap-2 flex-shrink-0" style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom))">
+                <button type="button" @click="closeFormulaPopup(); switchTab('formulas')" class="text-xs sm:text-sm font-semibold text-[#9A5B32] hover:underline" x-text="role==='teacher' ? 'Quản lý kho công thức →' : 'Mở trang đầy đủ →'"></button>
+                <div class="flex items-center gap-2">
+                    <button x-show="role==='teacher'" type="button" @click="closeFormulaPopup(); openCreateFormulaModal()" class="btn-secondary py-1.5 px-3 text-xs">+ Thêm</button>
+                    <button type="button" @click="closeFormulaPopup()" class="btn-primary py-1.5 px-4 text-xs">Đóng</button>
+                </div>
             </div>
         </div>
     </div>
@@ -3186,7 +3545,7 @@
                 <!-- Question config -->
                 <div class="rounded-xl p-4 space-y-4 bg-primary-50/70 border border-primary-200">
                     <h4 class="font-display font-bold text-sm text-primary-800">Cấu hình câu hỏi</h4>
-                    <div class="grid grid-cols-3 gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
                         <div><label class="form-label">Trắc nghiệm (A-D)</label><input type="number" min="0" x-model.number="assignmentForm.mc_count" @input="updateAnswerKeyFields(assignmentForm)" class="form-input font-bold text-primary-800 bg-white"></div>
                         <div><label class="form-label">Đúng/Sai (4 ý)</label><input type="number" min="0" x-model.number="assignmentForm.tf_count" @input="updateAnswerKeyFields(assignmentForm)" class="form-input font-bold text-primary-800 bg-white"></div>
                         <div><label class="form-label">Trả lời ngắn</label><input type="number" min="0" x-model.number="assignmentForm.sa_count" @input="updateAnswerKeyFields(assignmentForm)" class="form-input font-bold text-primary-800 bg-white"></div>
@@ -3196,11 +3555,11 @@
                 <!-- Score config -->
                 <div class="rounded-xl p-4 space-y-3" style="background:#f8fafc;border:1px solid #e2e8f0">
                     <h4 class="font-display font-bold text-sm text-slate-700">Thang điểm từng loại</h4>
-                    <div class="grid grid-cols-2 gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div><label class="form-label">Điểm 1 câu TN đúng</label><input type="number" step="0.05" x-model.number="assignmentForm.mc_score_per_q" class="form-input"></div>
                         <div><label class="form-label">Điểm 1 câu TLN đúng</label><input type="number" step="0.05" x-model.number="assignmentForm.sa_score_per_q" class="form-input"></div>
                     </div>
-                    <div class="grid grid-cols-4 gap-2">
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
                         <div><label class="form-label text-xs">Đúng 1 ý (Đ/S)</label><input type="number" step="0.05" x-model.number="assignmentForm.tf_score_1" class="form-input text-sm"></div>
                         <div><label class="form-label text-xs">Đúng 2 ý</label><input type="number" step="0.05" x-model.number="assignmentForm.tf_score_2" class="form-input text-sm"></div>
                         <div><label class="form-label text-xs">Đúng 3 ý</label><input type="number" step="0.05" x-model.number="assignmentForm.tf_score_3" class="form-input text-sm"></div>
@@ -3349,7 +3708,7 @@
             <div class="modal-body space-y-5 max-h-[72vh] overflow-y-auto">
                 <!-- Chọn loại đề: Đề thường vs Đề thi HSA -->
                 <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-[#FBFAF8] border border-[#E6E4DE]">
-                    <div class="text-xs font-semibold text-[#393832]">Loại đề kiểm tra</div>
+                    <div class="text-xs font-semibold text-[#393832]">Loại đề luyện</div>
                     <div class="flex bg-[#ECEAE4] p-1 rounded-lg gap-1">
                         <button type="button" @click="examForm.exam_mode='standard'"
                                 :class="examForm.exam_mode!=='hsa' ? 'bg-white text-[#1C1B18] shadow-sm font-bold' : 'text-[#6F6C63] font-medium'"
@@ -3357,6 +3716,23 @@
                         <button type="button" @click="examForm.exam_mode='hsa'; ensureHsaFormConfig()"
                                 :class="examForm.exam_mode==='hsa' ? 'bg-[#232320] text-[#FAF9F6] shadow-sm font-bold' : 'text-[#6F6C63] font-medium'"
                                 class="px-3 py-1 rounded-md text-xs transition">Đề thi HSA</button>
+                    </div>
+                </div>
+
+                <!-- Chọn mục đề trong Phòng luyện đề -->
+                <div class="space-y-2 p-3 rounded-xl bg-[#FBFAF8] border border-[#E6E4DE]">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <label class="text-xs font-semibold text-[#393832]">Mục đề trong Phòng luyện đề *</label>
+                        <span class="text-[11px] text-[#6F6C63]">Đề sẽ hiển thị đúng kho học sinh chọn</span>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <template x-for="cat in examCategoryTabs" :key="'form-cat-' + cat.key">
+                            <button type="button"
+                                    @click="examForm.exam_category = cat.key"
+                                    :class="examForm.exam_category === cat.key ? 'bg-[#232320] text-[#FAF9F6] border-[#232320] font-bold' : 'bg-white text-[#393832] border-[#D6D3CB] hover:bg-[#F2F0EA] font-medium'"
+                                    class="px-2.5 py-2 rounded-lg border text-xs text-center transition"
+                                    x-text="cat.label"></button>
+                        </template>
                     </div>
                 </div>
 
@@ -3374,10 +3750,16 @@
                     <div class="p-4 rounded-xl bg-[#F7EFE9]/70 border border-[#E6D5C8] space-y-3">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <div>
-                                <h4 class="font-display font-bold text-sm text-[#1C1B18]">Cấu trúc đề HSA (150 câu · 195 phút · 150 điểm)</h4>
-                                <p class="text-[11px] text-[#57554F]">Mỗi câu đúng 1 điểm. Đề hiển thị qua PDF, bên dưới chỉ cấu hình số câu và chùm câu.</p>
+                                <h4 class="font-display font-bold text-sm text-[#1C1B18]">Cấu trúc đề HSA (có thể up từng phần hoặc full 150 câu)</h4>
+                                <p class="text-[11px] text-[#57554F]">Mỗi câu đúng 1 điểm. Nếu đề không full, để số câu = 0 cho các môn không có.</p>
                             </div>
-                            <button type="button" @click="applyStandardHsaPreset()" class="btn-secondary text-xs py-1.5 px-3 bg-white">Đặt lại chuẩn HSA 2027</button>
+                            <div class="flex flex-wrap gap-1.5">
+                                <button type="button" @click="applyHsaPartialPreset('quant')" class="btn-secondary text-[11px] py-1 px-2.5 bg-white">Chỉ Toán</button>
+                                <button type="button" @click="applyHsaPartialPreset('qual')" class="btn-secondary text-[11px] py-1 px-2.5 bg-white">Chỉ Văn</button>
+                                <button type="button" @click="applyHsaPartialPreset('science')" class="btn-secondary text-[11px] py-1 px-2.5 bg-white">Chỉ KH</button>
+                                <button type="button" @click="applyHsaPartialPreset('english')" class="btn-secondary text-[11px] py-1 px-2.5 bg-white">Chỉ Anh</button>
+                                <button type="button" @click="applyStandardHsaPreset()" class="btn-secondary text-[11px] py-1 px-2.5 bg-white font-semibold">Chuẩn Full 2027</button>
+                            </div>
                         </div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             <div><label class="form-label text-xs">PDF riêng — Định lượng (tùy chọn)</label><input type="text" x-model="examForm.hsa_config.pdf_urls.quant" placeholder="Để trống dùng PDF mặc định" class="form-input text-xs py-1.5 bg-white"></div>
@@ -3436,7 +3818,7 @@
                 <div x-show="examForm.exam_mode!=='hsa'" class="space-y-5">
                 <div class="rounded-xl p-4 space-y-4 bg-primary-50/70 border border-primary-200">
                     <h4 class="font-display font-bold text-sm text-primary-800">Cấu hình câu hỏi</h4>
-                    <div class="grid grid-cols-3 gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
                         <div><label class="form-label">Trắc nghiệm</label><input type="number" min="0" x-model.number="examForm.mc_count" @input="updateAnswerKeyFields(examForm)" class="form-input font-bold text-primary-800 bg-white"></div>
                         <div><label class="form-label">Đúng/Sai</label><input type="number" min="0" x-model.number="examForm.tf_count" @input="updateAnswerKeyFields(examForm)" class="form-input font-bold text-primary-800 bg-white"></div>
                         <div><label class="form-label">Trả lời ngắn</label><input type="number" min="0" x-model.number="examForm.sa_count" @input="updateAnswerKeyFields(examForm)" class="form-input font-bold text-primary-800 bg-white"></div>
@@ -3445,11 +3827,11 @@
 
                 <div class="rounded-xl p-4 space-y-3" style="background:#f8fafc;border:1px solid #e2e8f0">
                     <h4 class="font-display font-bold text-sm text-slate-700">Thang điểm</h4>
-                    <div class="grid grid-cols-2 gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div><label class="form-label">Điểm 1 câu TN đúng</label><input type="number" step="0.05" x-model.number="examForm.mc_score_per_q" class="form-input"></div>
                         <div><label class="form-label">Điểm 1 câu TLN đúng</label><input type="number" step="0.05" x-model.number="examForm.sa_score_per_q" class="form-input"></div>
                     </div>
-                    <div class="grid grid-cols-4 gap-2 pt-2 border-t border-slate-200">
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-200">
                         <div><label class="form-label text-xs">Đúng 1 ý</label><input type="number" step="0.05" x-model.number="examForm.tf_score_1" class="form-input text-sm"></div>
                         <div><label class="form-label text-xs">Đúng 2 ý</label><input type="number" step="0.05" x-model.number="examForm.tf_score_2" class="form-input text-sm"></div>
                         <div><label class="form-label text-xs">Đúng 3 ý</label><input type="number" step="0.05" x-model.number="examForm.tf_score_3" class="form-input text-sm"></div>
@@ -3586,20 +3968,29 @@
     </div>
 
     <!-- ══════════════════════════ MODAL: LÀM BÀI / THI (FULL SCREEN & TỐI ƯU MOBILE) ══════════════════════════ -->
-    <div x-show="studentWorkModalOpen" x-cloak @keydown.escape.window="if (studentWorkModalOpen && !confirmState.open) closeStudentWorkModal()" class="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-2" style="background:rgba(15,23,42,0.7);backdrop-filter:blur(6px)">
-        <div class="bg-white w-full h-full sm:h-[96vh] sm:rounded-2xl sm:max-w-[98vw] flex flex-col overflow-hidden shadow-2xl">
+    <div x-show="studentWorkModalOpen" x-cloak @keydown.escape.window="if (studentWorkModalOpen && !confirmState.open && !formulaPopupOpen) closeStudentWorkModal()" class="fixed inset-0 z-50 flex flex-col bg-[#F6F5F2] h-dvh-screen">
+        <div class="bg-white w-full h-full flex flex-col overflow-hidden">
 
             <!-- Top bar -->
-            <div class="px-3 sm:px-5 py-2.5 sm:py-3 border-b border-slate-200 bg-white flex-shrink-0 flex flex-col gap-2">
+            <div class="px-3 sm:px-5 py-2.5 border-b border-[#E6E4DE] bg-white flex-shrink-0 flex flex-col gap-2">
                 <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2 min-w-0">
-                        <span class="badge text-xs sm:text-sm font-bold flex-shrink-0"
-                              :class="workType==='exam'?'badge-green':'badge-blue'"
-                              x-text="workType==='exam'?'ĐỀ KIỂM TRA':'BÀI TẬP VỀ NHÀ'"></span>
-                        <h3 class="font-display font-bold text-sm sm:text-base text-slate-900 truncate" x-text="activeWorkItem?.title"></h3>
+                        <span class="badge text-[11px] sm:text-xs font-bold flex-shrink-0"
+                              :class="workType==='exam'?'bg-[#232320] text-[#FAF9F6]':'badge-blue'"
+                              x-text="workType==='exam'?'LUYỆN ĐỀ':'BTVN'"></span>
+                        <h3 class="font-display font-bold text-sm sm:text-base text-[#1C1B18] truncate" x-text="activeWorkItem?.title"></h3>
                     </div>
 
-                    <div class="flex items-center gap-2 flex-shrink-0">
+                    <div class="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+                        <!-- Nút tra cứu nhanh công thức khi làm BTVN -->
+                        <button x-show="workType==='assignment'" type="button" @click="openFormulaPopup()"
+                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border border-[#E6D5C8] bg-[#F7EFE9] hover:bg-[#EFE2D8] text-[#9A5B32] text-xs font-semibold transition"
+                                title="Tra cứu nhanh công thức">
+                            <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.871 4A17.926 17.926 0 003 12c0 2.874.673 5.59 1.871 8m14.13 0a17.926 17.926 0 001.87-8c0-2.874-.673-5.59-1.87-8M9 9h1.246a1 1 0 01.961.725l1.586 5.55a1 1 0 00.961.725H15m1-7h-.08a2 2 0 00-1.519.698L9.6 15.302A2 2 0 018.08 16H8"/></svg>
+                            <span class="hidden sm:inline">Công thức</span>
+                            <span class="sm:hidden">CT</span>
+                        </button>
+
                         <!-- Timer nếu là đề kiểm tra -->
                         <template x-if="workType==='exam' && activeWorkItem && activeWorkItem.duration_minutes > 0">
                             <div class="timer-box text-xs sm:text-sm py-1 px-2.5" :class="remainingSeconds <= 60 ? 'warn-1' : (remainingSeconds <= 300 ? 'warn-5' : (remainingSeconds <= 600 ? 'warn-10' : ''))">
@@ -3610,9 +4001,9 @@
                         </template>
 
                         <!-- Nút đóng -->
-                        <button @click="closeStudentWorkModal()" class="btn-secondary py-1.5 px-2.5 text-xs sm:text-sm flex items-center gap-1">
+                        <button @click="closeStudentWorkModal()" class="btn-secondary py-1.5 px-2.5 text-xs flex items-center gap-1">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                            <span class="hidden sm:inline">Đóng</span>
+                            <span class="hidden sm:inline">Thoát</span>
                         </button>
                     </div>
                 </div>
@@ -3746,11 +4137,11 @@
                                                       x-text="studentAnswerSheet.mc[i] ? studentAnswerSheet.mc[i] : '—'"></span>
                                             </div>
                                         </div>
-                                        <div class="grid grid-cols-4 gap-2">
+                                        <div class="ans-bubble-row">
                                             <template x-for="opt in ['A','B','C','D']" :key="opt">
-                                                <button @click="studentAnswerSheet.mc[i]=opt; scheduleDraftSave()"
+                                                <button type="button" @click="studentAnswerSheet.mc[i]=opt; scheduleDraftSave()"
                                                         :class="studentAnswerSheet.mc[i]===opt?'selected':''"
-                                                        class="ans-btn py-2 text-sm" x-text="opt"></button>
+                                                        class="ans-btn" x-text="opt"></button>
                                             </template>
                                         </div>
                                     </div>
@@ -4081,9 +4472,9 @@
                     <div class="space-y-5">
                         <!-- Tóm tắt điểm -->
                         <div class="grid grid-cols-3 gap-2 sm:gap-3">
-                            <div class="stat-card text-center" style="padding:12px"><div class="text-xs text-slate-500">Điểm gốc</div><div class="font-display font-bold text-lg text-slate-800" x-text="submissionDetail.raw_score + ' / ' + submissionDetail.max_score"></div></div>
-                            <div class="stat-card text-center" style="padding:12px"><div class="text-xs text-slate-500">Thang 10</div><div class="font-display font-bold text-lg" :class="submissionDetail.score>=5?'text-emerald-600':'text-red-600'" x-text="submissionDetail.score + 'đ'"></div></div>
-                            <div class="stat-card text-center" style="padding:12px"><div class="text-xs text-slate-500">Số câu đúng</div><div class="font-display font-bold text-lg text-[#1C1B18]" x-text="submissionDetail.exam_mode==='hsa' ? ((submissionDetail.correct_count || 0) + '/' + (submissionDetail.total_questions || 0)) : getDetailCorrectSummary()"></div></div>
+                            <div class="stat-card text-center" style="padding:10px 6px"><div class="text-[11px] sm:text-xs text-slate-500">Điểm gốc</div><div class="font-display font-bold text-sm sm:text-lg text-slate-800 tabular-nums" x-text="submissionDetail.raw_score + ' / ' + submissionDetail.max_score"></div></div>
+                            <div class="stat-card text-center" style="padding:10px 6px"><div class="text-[11px] sm:text-xs text-slate-500">Thang 10</div><div class="font-display font-bold text-sm sm:text-lg tabular-nums" :class="submissionDetail.score>=5?'text-emerald-600':'text-red-600'" x-text="submissionDetail.score + 'đ'"></div></div>
+                            <div class="stat-card text-center" style="padding:10px 6px"><div class="text-[11px] sm:text-xs text-slate-500">Câu đúng</div><div class="font-display font-bold text-sm sm:text-lg text-[#1C1B18] tabular-nums" x-text="submissionDetail.exam_mode==='hsa' ? ((submissionDetail.correct_count || 0) + '/' + (submissionDetail.total_questions || 0)) : getDetailCorrectSummary()"></div></div>
                         </div>
 
                         <!-- Cảnh báo khóa đáp án (BTVN: sau hạn nộp) -->
@@ -4411,7 +4802,7 @@
                     <label class="form-label">Số tiền (VNĐ)</label>
                     <input type="number" min="1" step="1" x-model.number="paymentForm.amount" class="form-input font-mono">
                 </div>
-                <div class="grid grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="form-label">Ngày đóng</label>
                         <input type="date" x-model="paymentForm.paid_at" class="form-input">
@@ -4493,7 +4884,7 @@
                 <button @click="tuitionSettingsOpen=false" class="btn-ghost" aria-label="Đóng"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
             </div>
             <form @submit.prevent="saveTuitionSettings()" class="modal-body space-y-3">
-                <div class="grid grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="form-label">Đơn giá mặc định/buổi (VNĐ)</label>
                         <input type="number" min="0" step="1000" x-model="tuitionSettingsForm.default_fee_per_session" class="form-input font-mono">
@@ -4503,7 +4894,7 @@
                         <input type="text" x-model="tuitionSettingsForm.bank_id" class="form-input font-mono">
                     </div>
                 </div>
-                <div class="grid grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="form-label">Số tài khoản</label>
                         <input type="text" x-model="tuitionSettingsForm.account_no" class="form-input font-mono">
@@ -4688,7 +5079,7 @@
     </div>
 
     <!-- ══════════════════════════ MODAL: PHÒNG THI HSA FULL-SCREEN ══════════════════════════ -->
-    <div x-show="hsaRoomOpen" x-cloak class="fixed inset-0 z-50 flex flex-col bg-[#F6F5F2]">
+    <div x-show="hsaRoomOpen" x-cloak class="fixed inset-0 z-50 flex flex-col bg-[#F6F5F2] h-dvh-screen">
         <!-- Top Bar -->
         <header class="bg-white border-b border-[#E6E4DE] px-3 sm:px-5 py-2.5 flex-shrink-0 space-y-2">
             <div class="flex items-center justify-between gap-2">
@@ -4708,7 +5099,7 @@
             </div>
 
             <!-- Thanh tiến trình các phần -->
-            <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                 <template x-for="(sec, sIdx) in (hsaSession?.sections || [])" :key="'pill_' + sec.section">
                     <div class="px-2.5 py-1 rounded-lg text-xs flex items-center gap-1.5 flex-shrink-0 border"
                          :class="sIdx === hsaSession.current_section_idx ? 'bg-[#9A5B32] text-white border-[#9A5B32] font-bold' : (sec.submitted ? 'bg-[#EDF5F0] text-[#1F5C38] border-[#B8D7C4]' : 'bg-[#FBFAF8] text-[#6F6C63] border-[#E6E4DE]')">
@@ -4765,7 +5156,7 @@
                                 <div class="flex flex-wrap gap-1 flex-1">
                                     <template x-for="q in sb.questions" :key="'g_' + sb.subject + '_' + q.q_number">
                                         <button type="button" @click="scrollToHsaQuestion(sb.subject, q.q_number)"
-                                                class="relative min-w-[28px] h-6 px-1 rounded text-[11px] font-mono font-semibold border transition"
+                                                class="qgrid-btn relative min-w-[28px] h-7 px-1 text-[11px] font-mono font-semibold border transition"
                                                 :class="getHsaAnswer(sb.subject, q.q_number) ? 'bg-[#232320] text-[#FAF9F6] border-[#232320]' : 'bg-white text-[#57554F] border-[#D6D3CB]'">
                                             <span x-text="q.q_number"></span>
                                             <span x-show="isHsaFlagged(sb.subject, q.q_number)" class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#9A5B32]"></span>
@@ -4814,11 +5205,11 @@
                                         </div>
 
                                         <template x-if="q.q_type === 'mc'">
-                                            <div class="grid grid-cols-4 gap-2">
+                                            <div class="ans-bubble-row">
                                                 <template x-for="opt in ['A','B','C','D']" :key="opt">
                                                     <button type="button" @click="setHsaAnswer(sb.subject, q.q_number, opt)"
                                                             :class="getHsaAnswer(sb.subject, q.q_number) === opt ? 'selected' : ''"
-                                                            class="ans-btn py-2 text-sm" x-text="opt"></button>
+                                                            class="ans-btn" x-text="opt"></button>
                                                 </template>
                                             </div>
                                         </template>
@@ -5365,6 +5756,12 @@
                 editingFormulaId: null,
                 formulaSubmitting: false,
                 formulaForm: { title: '', chapter: 'Chương 1', lesson_id: '', content: '', note: '', order_index: 0 },
+                formulaPopupOpen: false,
+                formulaPopupSearch: '',
+                formulaPopupChapter: 'Tất cả',
+                formulaSheetDragY: 0,
+                _formulaSheetTouchStartY: null,
+                openCardMenuKey: null,
 
                 // STATE BÀI HỌC (3 TAB: VIDEO BÀI HỌC, VIDEO CHỮA BTVN, NHIỀU TÀI LIỆU)
                 lessons: [],
@@ -5398,6 +5795,13 @@
 
                 exams: [],
                 allExamSubmissions: [],
+                examCategoryTab: 'tong_hop',
+                examCategoryTabs: [
+                    { key: 'dinh_luong', label: 'Định lượng' },
+                    { key: 'dinh_tinh', label: 'Định tính' },
+                    { key: 'khoa_hoc_anh', label: 'Khoa học (Tiếng Anh)' },
+                    { key: 'tong_hop', label: 'Tổng hợp' }
+                ],
 
                 dashboardStats: {
                     avgHomeworkScore: 0,
@@ -5425,6 +5829,8 @@
                 editingExamId: null,
                 examForm: {
                     title: '', pdf_url: '', content: '', open_time: '', due_date: '', duration_minutes: 60,
+                    exam_mode: 'standard',
+                    exam_category: 'tong_hop',
                     mc_count: 10, tf_count: 0, sa_count: 0,
                     mc_score_per_q: 0.25, tf_score_1: 0.10, tf_score_2: 0.25, tf_score_3: 0.50, tf_score_4: 1.00, sa_score_per_q: 0.50,
                     answer_key: { mc: {}, tf: {}, sa: {} },
@@ -5559,7 +5965,7 @@
                     });
                     // Khóa cuộn nền khi có modal mở
                     this.$watch(() => (
-                        this.lessonModalOpen || this.formulaModalOpen || this.assignmentModalOpen || this.examModalOpen ||
+                        this.lessonModalOpen || this.formulaModalOpen || this.formulaPopupOpen || this.assignmentModalOpen || this.examModalOpen ||
                         this.studentWorkModalOpen || this.viewSubmissionsOpen || this.statsModalOpen ||
                         this.submissionDetailOpen || this.vietqrModalOpen || this.changePwModalOpen ||
                         this.accountModalOpen || this.tempPwModal.open || this.confirmState.open ||
@@ -6008,9 +6414,76 @@
                         'tuition': 'Học phí',
                         'accounts': 'Tài khoản',
                         'assignments': 'Bài tập về nhà',
-                        'exams': 'Đề kiểm tra trực tuyến'
+                        'exams': 'Phòng luyện đề'
                     };
                     return titles[this.activeTab] || this.appName;
+                },
+
+                // ── POPUP CÔNG THỨC (VUỐT LÊN / XUỐNG ĐỌC NHANH) ──
+                async openFormulaPopup() {
+                    this.formulaPopupOpen = true;
+                    this.formulaSheetDragY = 0;
+                    if (!this.formulas || this.formulas.length === 0) {
+                        await this.fetchFormulas();
+                    }
+                    this.$nextTick(() => this.renderMath());
+                },
+                closeFormulaPopup() {
+                    this.formulaPopupOpen = false;
+                    this.formulaSheetDragY = 0;
+                    this._formulaSheetTouchStartY = null;
+                },
+                onFormulaSheetTouchStart(ev) {
+                    if (!ev.touches || ev.touches.length !== 1) return;
+                    this._formulaSheetTouchStartY = ev.touches[0].clientY;
+                    this.formulaSheetDragY = 0;
+                },
+                onFormulaSheetTouchMove(ev) {
+                    if (this._formulaSheetTouchStartY === null || !ev.touches || ev.touches.length !== 1) return;
+                    const dy = ev.touches[0].clientY - this._formulaSheetTouchStartY;
+                    if (dy > 0) this.formulaSheetDragY = dy;
+                },
+                onFormulaSheetTouchEnd() {
+                    if (this.formulaSheetDragY > 90) {
+                        this.closeFormulaPopup();
+                    } else {
+                        this.formulaSheetDragY = 0;
+                        this._formulaSheetTouchStartY = null;
+                    }
+                },
+                filteredFormulaPopup() {
+                    const q = (this.formulaPopupSearch || '').trim().toLowerCase();
+                    return (this.formulas || []).filter(f => {
+                        const matchQ = !q ||
+                            (f.title || '').toLowerCase().includes(q) ||
+                            (f.content || '').toLowerCase().includes(q) ||
+                            (f.note || '').toLowerCase().includes(q) ||
+                            (f.lesson_title || '').toLowerCase().includes(q);
+                        const matchCh = this.formulaPopupChapter === 'Tất cả' || (f.chapter || 'Chương 1') === this.formulaPopupChapter;
+                        return matchQ && matchCh;
+                    });
+                },
+                groupedFormulaPopup() {
+                    const groups = {};
+                    this.filteredFormulaPopup().forEach(f => {
+                        const ch = f.chapter || 'Chương 1';
+                        if (!groups[ch]) groups[ch] = [];
+                        groups[ch].push(f);
+                    });
+                    return Object.keys(groups).sort().map(ch => ({ chapter: ch, items: groups[ch] }));
+                },
+                toggleCardMenu(key) {
+                    this.openCardMenuKey = this.openCardMenuKey === key ? null : key;
+                },
+                getExamCategoryLabel(cat) {
+                    const found = (this.examCategoryTabs || []).find(c => c.key === cat);
+                    return found ? found.label : 'Tổng hợp';
+                },
+                getExamCategoryCount(cat) {
+                    return (this.exams || []).filter(ex => (ex.exam_category || 'tong_hop') === cat).length;
+                },
+                filteredExams() {
+                    return (this.exams || []).filter(ex => (ex.exam_category || 'tong_hop') === this.examCategoryTab);
                 },
 
                 // ── LOGIC CÔNG THỨC (FORMULAS) ──
@@ -6971,6 +7444,7 @@
                     this.examForm = {
                         title: '', pdf_url: '', content: '', open_time: '', due_date: '', duration_minutes: 60,
                         exam_mode: 'standard',
+                        exam_category: this.examCategoryTab || 'tong_hop',
                         hsa_config: this.defaultHsaFormConfig(),
                         hsa_sa_text: {},
                         hsa_cluster_text: {},
@@ -7000,6 +7474,7 @@
                     this.examForm = {
                         title: ex.title, pdf_url: ex.pdf_url || '', content: ex.content || '', open_time: ex.open_time || '', due_date: ex.due_date || '', duration_minutes: ex.duration_minutes || 60,
                         exam_mode: ex.exam_mode || 'standard',
+                        exam_category: ex.exam_category || 'tong_hop',
                         hsa_config: hsaCfg,
                         hsa_sa_text: {},
                         hsa_cluster_text: {},
@@ -7015,13 +7490,15 @@
                 },
 
                 async saveExam() {
-                    if (!this.examForm.title) { this.toast('Bạn chưa nhập tiêu đề đề kiểm tra', 'error'); return; }
+                    if (!this.examForm.title) { this.toast('Bạn chưa nhập tiêu đề đề luyện', 'error'); return; }
                     if (this.examForm.exam_mode === 'hsa') {
                         this.syncHsaConfigFromText();
                     }
+                    const targetCat = this.examForm.exam_category || 'tong_hop';
                     let payload = {
                         ...this.examForm,
                         exam_mode: this.examForm.exam_mode || 'standard',
+                        exam_category: targetCat,
                         hsa_config: JSON.stringify(this.examForm.hsa_config || {}),
                         answer_key: JSON.stringify(this.examForm.answer_key),
                         question_titles: JSON.stringify(this.examForm.question_titles || { mc: {}, tf: {}, sa: {} })
@@ -7032,14 +7509,15 @@
                     let method = this.isEditingExam ? 'PUT' : 'POST';
                     let res = await this.api(url, { method, body: payload });
                     if (res.ok) {
-                        this.toast('Đã lưu đề kiểm tra', 'success');
+                        this.toast('Đã lưu đề luyện', 'success');
                         this.examModalOpen = false;
+                        this.examCategoryTab = targetCat;
                         await this.fetchExams();
                         await this.fetchAllExamSubmissions();
                         this.calculateDashboardStats();
                     } else {
                         const d = await res.json().catch(() => ({}));
-                        this.toast(d.detail || 'Lưu đề kiểm tra thất bại', 'error');
+                        this.toast(d.detail || 'Lưu đề luyện thất bại', 'error');
                     }
                 },
 
@@ -8063,8 +8541,31 @@
                 },
                 applyStandardHsaPreset() {
                     this.examForm.hsa_config = this.defaultHsaFormConfig();
+                    this.examForm.exam_category = 'tong_hop';
                     this.syncHsaTextFromConfig();
                     this.toast('Đã đặt lại cấu trúc chuẩn HSA 2027', 'success');
+                },
+                applyHsaPartialPreset(part) {
+                    const cfg = this.defaultHsaFormConfig();
+                    const keepMap = {
+                        quant: ['TOAN'],
+                        qual: ['VAN'],
+                        science: ['LI', 'HOA', 'SINH', 'SU', 'DIA'],
+                        english: ['ANH']
+                    };
+                    const keep = keepMap[part] || [];
+                    ['TOAN', 'VAN', 'LI', 'HOA', 'SINH', 'SU', 'DIA', 'ANH'].forEach(s => {
+                        if (!keep.includes(s)) {
+                            cfg.subjects[s] = { mc_count: 0, sa_count: 0, sa_numbers: [], clusters: [] };
+                        }
+                    });
+                    this.examForm.hsa_config = cfg;
+                    if (part === 'quant') this.examForm.exam_category = 'dinh_luong';
+                    else if (part === 'qual') this.examForm.exam_category = 'dinh_tinh';
+                    else if (part === 'science' || part === 'english') this.examForm.exam_category = 'khoa_hoc_anh';
+                    this.syncHsaTextFromConfig();
+                    const names = { quant: 'Định lượng (Toán)', qual: 'Định tính (Văn)', science: 'Khoa học (3/5 môn)', english: 'Tiếng Anh' };
+                    this.toast('Đã giữ riêng phần ' + (names[part] || part), 'success');
                 },
                 syncHsaTextFromConfig() {
                     const cfg = this.examForm.hsa_config || this.defaultHsaFormConfig();
@@ -8127,7 +8628,23 @@
                 },
                 async openHsaLobby(ex) {
                     this.hsaLobbyExam = ex;
-                    this.hsaLobbyMode = 'full';
+                    const cat = ex.exam_category || 'tong_hop';
+                    if (cat === 'dinh_luong') this.hsaLobbyMode = 'quant';
+                    else if (cat === 'dinh_tinh') this.hsaLobbyMode = 'qual';
+                    else if (cat === 'khoa_hoc_anh') {
+                        // Tự chọn Khoa học hoặc Tiếng Anh tùy theo phần nào có câu hỏi trong cấu hình
+                        let mode = 'science';
+                        try {
+                            const cfg = typeof ex.hsa_config === 'string' ? JSON.parse(ex.hsa_config || '{}') : (ex.hsa_config || {});
+                            const sub = cfg.subjects || {};
+                            const sciSum = ['LI','HOA','SINH','SU','DIA'].reduce((acc, s) => acc + (Number(sub[s]?.mc_count) || 0) + (Number(sub[s]?.sa_count) || 0), 0);
+                            const anhSum = (Number(sub.ANH?.mc_count) || 0) + (Number(sub.ANH?.sa_count) || 0);
+                            if (anhSum > 0 && sciSum === 0) mode = 'english';
+                        } catch (e) {}
+                        this.hsaLobbyMode = mode;
+                    } else {
+                        this.hsaLobbyMode = 'full';
+                    }
                     this.hsaLobbyThirdPart = 'science';
                     this.hsaSelectedSciences = [];
                     this.hsaPendingSession = null;
